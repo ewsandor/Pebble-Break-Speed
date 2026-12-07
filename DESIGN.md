@@ -1,0 +1,1249 @@
+# Pebble Break Speed — Design Document
+
+| | |
+|---|---|
+| **Status** | Design baseline. Not implemented; the repository contains the SDK template stub plus build and CI scaffolding. |
+| **Version** | 1.0 |
+| **Author** | Edward Sandor |
+| **License** | MIT ([LICENSE](LICENSE)). Third-party acknowledgements: §13 and [CREDITS.md](CREDITS.md) |
+| **Supersedes** | [docs/historical/REQUIREMENTS.md](docs/historical/REQUIREMENTS.md) |
+
+This document is the authority for the Break Speed watchapp. §2 states the requirements, which
+supersede the original requirements document. The remaining sections describe how the
+requirements are met. Items that need measurement on hardware are listed in §16.
+
+The design reuses patterns from the author's
+[Pebble PushTo Tool](https://github.com/ewsandor/Pebble-PushTo-Tool) and
+[Pebble Chess Viewer](https://github.com/ewsandor/Pebble-Chess-Viewer): document format, build
+variants, CI workflows, the Clay settings page, the localization string table, and a visual
+language of system fonts, solid state colors and a centered clock.
+
+---
+
+## Table of Contents
+
+1. [Purpose and Scope](#1-purpose-and-scope)
+2. [Requirements](#2-requirements)
+3. [Platform Constraints](#3-platform-constraints)
+4. [Architecture](#4-architecture)
+5. [Behavior and Sequence Diagrams](#5-behavior-and-sequence-diagrams)
+6. [Measurement Method](#6-measurement-method)
+7. [User Interface](#7-user-interface)
+8. [Sensors, Feedback and Power](#8-sensors-feedback-and-power)
+9. [Configuration, Messaging and Persistence](#9-configuration-messaging-and-persistence)
+10. [Significant APIs](#10-significant-apis)
+11. [Resource Analysis](#11-resource-analysis)
+12. [Localization](#12-localization)
+13. [Dependencies, Artwork and Attribution](#13-dependencies-artwork-and-attribution)
+14. [Verification, Infrastructure and Release](#14-verification-infrastructure-and-release)
+15. [Risk Register](#15-risk-register)
+16. [Open Items](#16-open-items)
+17. [Future Enhancements](#17-future-enhancements)
+18. [References](#18-references)
+
+---
+
+## 1. Purpose and Scope
+
+Break Speed is a billiards **training aid**. While the app is listening, the watch microphone
+hears two sharp sounds during a break: the cue tip striking the cue ball, and the cue ball
+striking the rack. The app times the interval between them. From the configured table size
+and cue ball position it derives the travel distance, and shows the speed in MPH or km/h.
+
+The application:
+- processes audio on the watch only, in real time, and never stores or transmits it;
+- needs no phone connection to measure; the phone is used only for settings;
+- is not a measuring instrument. No accuracy figure is published until the physical protocol
+  in §14.2 has been run.
+
+### 1.1 Glossary
+
+| Term | Meaning |
+|---|---|
+| Break | The opening shot: the cue ball is driven from the kitchen into the rack. |
+| Cue strike | The cue tip hitting the cue ball; the first timed impulse. |
+| Rack impact | The cue ball hitting the apex ball of the rack; the second timed impulse. |
+| Foot spot, foot string | The spot and line one quarter of the playing length from the foot cushion. The rack's apex ball sits on the foot spot. |
+| Head string, kitchen | The line one quarter of the playing length from the head cushion, and the area behind it, from which the cue ball is broken. |
+| Diamond | Sight marker on the rails, at eighths of the length and quarters of the width. |
+| Landmark | One of the named reference positions used in the ready-screen hints: left rail, center or right rail across; head string, 1st diamond or head rail along. |
+| Onset | The first sample of an impulse that exceeds the detection threshold. |
+| Frame | One 20 ms block of 320 microphone samples. |
+| Listening indicator | The OS banner or dome shown while the microphone is on. It reserves part of the screen. |
+| Goal | An optional user-set speed threshold that colors the break result. |
+| Session | The breaks kept since the app was launched. |
+| Clay | `@rebble/clay`, the standard Pebble settings-page framework. |
+| PKJS | PebbleKit JS, the app's JavaScript component in the Pebble mobile app. |
+
+---
+
+## 2. Requirements
+
+These requirements supersede [docs/historical/REQUIREMENTS.md](docs/historical/REQUIREMENTS.md).
+"Shall" is mandatory. Each requirement names the section that implements it.
+
+### 2.1 Basic
+
+| ID | Requirement | Design |
+|---|---|---|
+| BAS-1 | The app shall be MIT-licensed, copyright Edward Sandor. The store developer name is Sandor Laboratories. | [LICENSE](LICENSE) |
+| BAS-2 | Every dependency, reused asset and reference shall be credited, with its license notice, in CREDITS.md and in the settings page About and Credits sections. | §9.1, §13 |
+| BAS-3 | The app shall comply with all dependency licenses, follow Pebble ecosystem conventions and use only documented APIs. | §3, §10 |
+| BAS-4 | The app and its documentation shall describe it as a training aid. No accuracy figure shall be published without the physical verification in §14.2. | §1, §14.2 |
+
+### 2.2 Hardware
+
+| ID | Requirement | Design |
+|---|---|---|
+| HW-1 | emery and gabbro shall be fully supported. flint shall be supported, with abbreviations where space requires. | §3, §7.2 |
+| HW-2 | aplite, basalt, chalk and diorite are not supported; they lack the local microphone API. | §3 |
+| HW-3 | Firmware 4.44.3 or later is required; older firmware shall show a "not supported" error. | §3.1, §7.4 |
+| HW-4 | Round displays may rearrange elements; small displays may abbreviate or omit secondary information. | §7.2 |
+
+### 2.3 Dependencies
+
+| ID | Requirement | Design |
+|---|---|---|
+| DEP-1 | The Pebble SDK is the core library. Dependencies shall be minimal, well maintained and preferably free and open source. No third-party runtime library is used on the watch; Clay is the only phone-side dependency. | §13.1 |
+| DEP-2 | Dependencies shall use standard Pebble build procedures (npm packages; submodules if ever needed). | §13.3 |
+
+### 2.4 Measurement
+
+| ID | Requirement | Design |
+|---|---|---|
+| MEA-1 | The microphone shall be used only while the app is in the foreground. There is no background detection. | §3.1, §8.1 |
+| MEA-2 | Audio shall be processed on the watch in real time and never recorded, stored, logged or transmitted, including in debug builds. | §8.1 |
+| MEA-3 | Impulses shall be detected with high-pass filtering and onset detection. Intervals shall be measured in samples at the fixed capture rate. | §6.2 |
+| MEA-4 | The reported speed is the average speed over the travel: travel distance divided by the interval, less the propagation delay for a watch worn by the shooter. The correction shall always be applied; there is no watch-position setting. | §6.1, §6.4 |
+| MEA-5 | Corrections smaller than the target accuracy shall be omitted: cloth speed, spin, Doppler shift and air temperature. | §6.4 |
+| MEA-6 | The target accuracy is about 1 mph. Consistency within a session takes priority; error from fixed placement steps is accepted. | §6.5 |
+| MEA-7 | Implied speeds below 5 mph or above 40 mph shall be ignored without a result. Both limits shall be compile-time constants. | §6.3 |
+| MEA-8 | Dropped audio frames shall be detected on a best-effort basis. A break timed across a suspected drop shall be reported as indeterminate. | §3.2, §6.3 |
+| MEA-9 | The measurement core shall be portable C99 with no Pebble SDK dependency and no dynamic allocation. Secondary inputs, such as the accelerometer, shall be optional modules; none is used in this version. | §4.3, §6.6 |
+
+### 2.5 Table setup
+
+| ID | Requirement | Design |
+|---|---|---|
+| SET-1 | Table sizes shall be 7, 8 (default), 8½ and 9 ft, using BCA playing-surface dimensions. | §6.4 |
+| SET-2 | The cue ball shall have 9 horizontal positions on half-diamond lines, including both rails and the center (default). | §6.4 |
+| SET-3 | The cue ball shall have 9 vertical positions in quarter-diamond steps from the head string (default) to the head rail. | §6.4 |
+| SET-4 | The table setup shall persist across launches. | §9.4 |
+
+### 2.6 User interface
+
+| ID | Requirement | Design |
+|---|---|---|
+| UI-1 | The interface shall adapt to each supported display. | §7.2 |
+| UI-2 | The primary screens are Standby/Ready, Break result and Table setup. Kept and Miscue feedback and error states use the Standby/Ready layout. | §7.3–§7.7 |
+| UI-3 | Standby/Ready, Break result and feedback screens shall use a billiard-ball style: a colored stripe, 3/8 of the display height, centered vertically on the display and the Select button, with white above and below. On round displays the whole screen is the ball. A break result may be a solid ball instead (BRK-3). Only the large letter or number is inside the center circle, in Bitham 42 Bold (Bitham 30 Black on flint). | §7.1, §7.2 |
+| UI-4 | No content shall be placed in the Listening-indicator region while the microphone is on. The indicator may cover the bottom white space; the stripe does not move when the microphone starts or stops. | §3.3, §7.2 |
+| UI-5 | Colors shall come from the pool-ball palette, with the roles in §7.1. Black-and-white displays use a black stripe. | §7.1 |
+| UI-6 | A detected break shall slide in from the right. Every return to Standby/Ready shall slide in from the left. | §7.8 |
+| UI-7 | System fonts and Pebble system iconography shall be used where appropriate. | §7.2, §13.2 |
+
+### 2.7 Standby and Ready
+
+| ID | Requirement | Design |
+|---|---|---|
+| RDY-1 | The app shall start in Standby with the microphone off. | §5.1 |
+| RDY-2 | The states are Standby (S), Calibrating (C), Ready (R) and Error (E). The microphone shall be on only in Calibrating and Ready. | §5.7, §7.4 |
+| RDY-3 | A long Select press shall always start and stop listening. A wrist flick (the SDK shake gesture) shall do the same when enabled; it is enabled by default. | §8.3 |
+| RDY-4 | After 1 minute in Ready without a break, the app shall return to Standby. The timer restarts after each break review. | §8.2 |
+| RDY-5 | Short hints next to the buttons shall show the setup: the size (for example "8'") by Up; "L", "C" or "R" by Select; "H", "D" or "R" by Down. Hints round to the nearest landmark; a position exactly halfway rounds to the head string or rail, not the diamond. | §7.3 |
+| RDY-6 | A centered clock shall honor the user's 12- or 24-hour preference. | §7.3 |
+| RDY-7 | The last kept speed shall be shown below the stripe, and hidden until a break is kept. | §7.3 |
+| RDY-8 | When the app is not listening, a line shall read "Flick wrist to begin", or "Hold Select to begin" when the flick is disabled. Errors show guidance instead. The line is hidden while listening. | §7.3, §7.4 |
+| RDY-9 | A missing microphone permission, a busy microphone and an unsupported watch shall each show an error with guidance. | §7.4 |
+| RDY-10 | Back shall exit the app. | §7.8 |
+
+### 2.8 Break result
+
+| ID | Requirement | Design |
+|---|---|---|
+| BRK-1 | The speed shall be shown in whole units: one digit centered below 10, capped at 99, and "--" when indeterminate. The unit is a small label at the bottom-right of the number inside the stripe, hidden with "--". | §7.5 |
+| BRK-2 | Units shall be MPH (default) or km/h. | §9.1 |
+| BRK-3 | A result shall take the color and style of the pool ball with its number: 1–8 solid yellow, blue, red, purple, orange, green, maroon and black; 9–15 striped in the same colors; repeating every 15 (16 is the 1 ball). Three optional goals, entered in the selected unit, override the color and show a quality label: Excellent at or above (green), Fair below (yellow), Poor below (maroon); solid or striped still follows the number. Results between Fair and Excellent are labeled Average and keep the ball color. Without goals, no quality label is shown. "--" is a black stripe. Black-and-white displays always use a black stripe. | §7.1, §7.5, §9.1 |
+| BRK-4 | On detection the app shall give a short vibration and turn on the backlight, honoring OS settings. | §8.4 |
+| BRK-5 | Select ("Keep") keeps the break. Down ("Miscue") counts a miscue. Back or the auto-keep timeout keeps a valid break and discards an indeterminate one. Up and long Up are reserved. | §5.4, §7.8 |
+| BRK-6 | The auto-keep timeout shall be selectable: Never, 1, 5, 10, 15 (default), 30 or 60 s. Any button press restarts it. | §9.1 |
+| BRK-7 | Keep and Miscue shall show brief feedback, then return to Standby/Ready. | §7.7 |
+| BRK-8 | A session is one app launch and is not saved. The average, high, low and count use kept breaks only; miscues are counted separately. | §7.5, §9.4 |
+| BRK-9 | The microphone shall be off during the break result and feedback screens. | §5.7 |
+
+### 2.9 Table setup screen
+
+| ID | Requirement | Design |
+|---|---|---|
+| TBL-1 | Table setup shall show a top-down American pool table: full screen on rectangular displays, inside the circle on a neutral background on round displays, and simplified on black-and-white displays. | §7.6 |
+| TBL-2 | It shall show wood rails, six pockets, diamonds, and dashed head and foot strings, using simple shapes, with a size label such as "8-Foot". The cloth is traditional green. | §7.6 |
+| TBL-3 | A static, legal 8-ball rack shall sit at the foot spot: the 8 ball in the center, a stripe and a solid in the back corners, inside a wood frame. The arrangement and stripe orientations are fixed at compile time. | §7.6 |
+| TBL-4 | The cue ball shall be drawn at its configured position in the kitchen. | §7.6 |
+| TBL-5 | Up shall cycle the size, Select the horizontal position and Down the vertical position. The first such press on Standby/Ready opens table setup and applies the change. Long Up is reserved. | §5.5, §7.8 |
+| TBL-6 | The microphone shall be off during table setup. Setup shall return after 5 s without a press, or on Back. | §5.5 |
+
+### 2.10 Phone
+
+| ID | Requirement | Design |
+|---|---|---|
+| PH-1 | A Clay settings page shall provide units, goals, the wrist flick, the auto-keep timeout, About and Credits. It shall be short and self-explanatory. | §9.1 |
+| PH-2 | The phone shall send settings only when they are saved. | §9.3 |
+
+### 2.11 Artwork
+
+| ID | Requirement | Design |
+|---|---|---|
+| ART-1 | New artwork shall follow the Pebble Iconography Style Guide, with SVG and full-resolution PNG for publishing. | §13.2 |
+| ART-2 | The app icon shall be a legal 8-ball rack, apex down, on traditional green felt for the store. The menu icon shall be black and white on a transparent background; a simplified rack is allowed at small sizes. | §13.2 |
+| ART-3 | Reused artwork shall be Creative Commons licensed and credited. | §13.2 |
+
+### 2.12 Localization
+
+| ID | Requirement | Design |
+|---|---|---|
+| L10N-1 | The app shall ship in US English with a string-table framework for later languages. | §12 |
+| L10N-2 | Text shall use Pebble terminology for watch operations and BCA terminology and dimensions for billiards (APA where BCA is silent), in a formal, professional tone. | §12 |
+
+### 2.13 Infrastructure
+
+| ID | Requirement | Design |
+|---|---|---|
+| INF-1 | GitHub workflows shall build, test and publish. Pull requests shall be gated on a build and sanity tests; tag-based releases on build, sanity and comprehensive tests. | §14.3 |
+| INF-2 | Publishing shall generate store screenshots for every supported platform from a fixed app state. | §14.3 |
+| INF-3 | Tests shall be deterministic and run in CI and locally on Linux without AI tools, including host-compiled unit tests and emulator interface tests. | §14.1 |
+| INF-4 | A debug build variant with its own UUID shall install beside the release build. | §14.4 |
+| INF-5 | The app shall use manifest v2 and declare `WatchMicrophone`. | §9.5 |
+| INF-6 | README.md (users), DESIGN.md (developers) and AGENTS.md (AI-assisted development) shall be maintained. | §14.5 |
+| INF-7 | Code shall be documented, modular, in Pebble SDK style, and no larger than the requirements need. | §4.5 |
+
+---
+
+## 3. Platform Constraints
+
+Constraints come from the SDK 4.44 documentation and headers, and from measurements with a
+design prototype on the SDK emulators (§7.9).
+
+| Platform | Model | Display | Color | App RAM | Local mic capture | Listening indicator (measured) |
+|---|---|---|---|---|---|---|
+| **emery** | Pebble Time 2 | 200×228 rect | 64 colors | 128 KB | ✓ | Bottom bar, 38 px |
+| **gabbro** | Pebble Round 2 | 260×260 round | 64 colors | 128 KB | ✓ | Red dome, about 36 px |
+| **flint** | Pebble 2 Duo | 144×168 rect | B&W | 64 KB | ✓ | Bottom bar, 30 px |
+| basalt, chalk, diorite | — | — | — | — | Dictation only | — |
+| aplite | — | — | — | — | No microphone | — |
+
+### 3.1 Microphone API
+
+- `mic_capture_start()` delivers 16 kHz, signed 16-bit mono PCM to the app task in 320-sample
+  (20 ms) frames. The sample pointer is valid only during the callback.
+- It requires SDK 4.44, firmware 4.44.3 or later, a foreground watchapp and the
+  `WatchMicrophone` permission in a manifest v2 app.
+- Only one microphone user at a time. The app does not use dictation, but the system can take
+  the microphone; a start then returns `MicCaptureStartErrBusy`.
+- Capture stops when the app loses focus, when the system takes the microphone, or when the
+  permission is revoked. The `stopped` handler gives the reason; restarting is up to the app.
+- The user must allow the microphone on the app's page in the Pebble mobile app; an automatic
+  approval policy is not enough. Without it, the start returns
+  `MicCaptureStartErrPermissionDenied`. Once synced, the grant works without a phone
+  connection.
+- `PBL_MICROPHONE` is also defined on dictation-only platforms. Support is tested with
+  `defined(PBL_MICROPHONE) && !defined(PBL_SDK_FROZEN)` or by the start result.
+
+### 3.2 No frame timestamps; frames can be dropped
+
+Frames carry no timestamp or sequence number. If the app is slow, frames are dropped once the
+two-frame kernel queue is full. One dropped frame removes 20 ms from an interval: at 25 mph on
+an 8-ft table, a true 25 mph would read about 20.6 mph. The app therefore processes every frame
+locally in bounded time, avoids drawing and flash writes while timing, and cross-checks sample
+counts against arrival times (§6.3).
+
+### 3.3 Listening indicator
+
+While the microphone is on, the OS reserves the bottom of the screen. On rectangular displays a
+"Listening..." bar shrinks to a corner square after 3 s, but the reserved height does not
+change. On gabbro a red dome stays at the bottom center. The app cannot cover or dismiss the
+indicator, and places no content there while listening (UI-4).
+
+### 3.4 No hardware floating point
+
+The SDK compiles every platform as Cortex-M3 with soft-float. Per-sample processing uses integer
+and fixed-point arithmetic.
+
+### 3.5 Accelerometer
+
+- The wrist flick uses the SDK tap service (`accel_tap_service_subscribe()`). It delivers the
+  shake events detected by the accelerometer driver and firmware, the same detection that drives
+  the OS motion backlight. The app runs no gesture algorithm of its own. A cue stroke is a wrist
+  slide rather than a twist, so false triggers are not expected; this is checked in the field
+  (E-10).
+- Data sampling runs at most 100 Hz, far too coarse to time impacts. Accelerometer data is not
+  used in this version.
+
+### 3.6 Emulator
+
+- `pebble emu-mic --file <wav>` feeds audio into the emulated microphone in real time.
+  `pebble emu-permission WatchMicrophone --deny|--grant|--reset` simulates refusal and
+  revocation.
+- The emulator does not model the watch microphone's acoustics, so emulator results are never
+  accuracy evidence.
+
+### 3.7 Other limits
+
+- Persistent storage allows at most 256 B per key; writes go to flash and are minimized.
+- The resource pack allows at most 256 resources; the app needs fewer than 10.
+
+---
+
+## 4. Architecture
+
+### 4.1 System context
+
+```mermaid
+flowchart LR
+  subgraph Table["Pool table"]
+    CUE["Cue strike"]
+    RACK["Rack impact"]
+  end
+  subgraph Watch["Pebble watch: emery, flint, gabbro"]
+    MIC["Microphone<br/>16 kHz PCM, 20 ms frames"]
+    ACC["Accelerometer<br/>shake events"]
+    APP["Break Speed watchapp, C"]
+    PS[("persist<br/>settings, table setup")]
+    UI["Display, vibration, backlight"]
+  end
+  subgraph Phone["Phone: Pebble mobile app"]
+    PERM["App permissions<br/>WatchMicrophone"]
+    CLAY["Clay settings page"]
+    PKJS["PKJS index.js"]
+  end
+  CUE -. sound .-> MIC
+  RACK -. sound .-> MIC
+  MIC --> APP
+  ACC --> APP
+  APP --- PS
+  APP --> UI
+  PERM -->|grant synced to the watch| APP
+  CLAY -->|webviewclosed| PKJS
+  PKJS -->|SETTINGS, once per save| APP
+```
+
+The watch does all sensing, signal processing, geometry, user interface and statistics. The phone
+hosts the settings page and the microphone grant, and is not needed to measure.
+
+### 4.2 Watch modules
+
+```mermaid
+flowchart TB
+  main["main.c<br/>init and deinit"]
+  subgraph App["app"]
+    ctl["controller.c<br/>state machine"]
+    audio["audio_input.c<br/>capture, frame guard"]
+    gest["gesture.c<br/>SDK shake events"]
+    fb["feedback.c<br/>vibration, backlight"]
+    set["settings.c<br/>persist, AppMessage"]
+    ses["session.c<br/>statistics"]
+    l10n["l10n.c<br/>string table"]
+  end
+  subgraph UI["ui"]
+    ball["ball_window.c<br/>standby, ready, result, feedback"]
+    table["table_window.c<br/>setup"]
+    theme["theme.c<br/>color roles"]
+    layout["layout.c<br/>sections, round, indicator region"]
+  end
+  subgraph Core["core: portable C99"]
+    det["break_detect.c<br/>filter, onsets, pairing"]
+    geo["table_geometry.c<br/>travel, propagation"]
+    spd["speed.c<br/>units, goals"]
+  end
+  main --> ctl
+  ctl --> audio
+  ctl --> gest
+  ctl --> fb
+  ctl --> set
+  ctl --> ses
+  ctl --> ball
+  ctl --> table
+  audio --> det
+  ctl --> geo
+  ctl --> spd
+  ball --> layout
+  ball --> theme
+  ball --> l10n
+  table --> layout
+  table --> theme
+  table --> l10n
+  ses --> spd
+```
+
+### 4.3 Core interface (MEA-9)
+
+The core has no Pebble dependency and no dynamic allocation. Times are in samples, distances in
+millimeters and speeds in mm/s, all integers.
+
+```c
+/* break_detect.h: portable impulse-pair detector */
+typedef struct {
+  uint32_t sample_rate_hz;       /* 16000 on Pebble */
+  BdTuning tuning;               /* filter, threshold and hold-off parameters (E-1) */
+} BdConfig;
+
+typedef enum { BD_NONE, BD_READY, BD_BREAK, BD_INDETERMINATE } BdEventType;
+
+typedef struct {
+  BdEventType type;
+  uint64_t first_onset;          /* sample index of the cue strike */
+  uint64_t second_onset;         /* sample index of the rack impact */
+} BdEvent;
+
+void bd_init(BdDetector *d, const BdConfig *cfg);
+void bd_set_window(BdDetector *d, uint32_t min_interval, uint32_t max_interval); /* samples */
+BdEvent bd_process(BdDetector *d, const int16_t *samples, size_t count);
+void bd_mark_discontinuity(BdDetector *d);   /* a frame drop is suspected */
+void bd_reset(BdDetector *d);
+
+/* table_geometry.h */
+typedef struct { uint8_t size; uint8_t hpos; uint8_t vpos; } TableSetup; /* positions 0..8 */
+typedef struct { uint32_t travel_mm; uint32_t propagation_us; } BreakGeometry;
+BreakGeometry geo_compute(const TableSetup *setup);
+
+/* speed.h */
+uint32_t speed_mm_per_s(const BreakGeometry *g, uint32_t interval_samples, uint32_t rate_hz);
+uint8_t speed_display(uint32_t mm_per_s, SpeedUnit unit);   /* rounds, caps at 99 */
+GoalBand speed_band(uint8_t displayed, const Goals *goals);  /* compares the shown number */
+uint8_t speed_ball(uint8_t displayed);  /* pool ball 1..15 for the shown number, repeating */
+```
+
+### 4.4 Source tree (planned)
+
+```
+src/c/main.c              Entry point
+src/c/app/                controller, audio_input, gesture, feedback, settings, session, l10n, log
+src/c/ui/                 ball_window, table_window, theme, layout
+src/c/core/               break_detect, table_geometry, speed (portable C99)
+src/pkjs/index.js         Clay setup and settings forwarding
+src/pkjs/config.js        Clay page definition, About and Credits
+resources/images/         Menu icon and store artwork
+resources/source/         SVG sources
+test/host/                Host C unit tests for src/c/core (gcc, no SDK)
+test/audio/               Synthetic WAV fixtures and their generator
+test/emulator/            Emulator sanity and store-screenshot scripts
+docs/design/mockups/      Design mockups
+docs/historical/          Superseded documents
+.github/                  Workflows and setup action
+.agents/skills/           Project AI skills
+```
+
+Platform differences are confined to `ui/layout.c` and `ui/theme.c`, using `PBL_ROUND`,
+`PBL_COLOR` and `PBL_BW`.
+
+### 4.5 Coding conventions (INF-7)
+
+- Pebble SDK C style: `prv_` prefix for static functions, `snake_case`, and one module per header
+  with a documented public interface.
+- No dynamic allocation in the audio path; the core uses caller-owned structs.
+- Comments explain intent and platform constraints, not trivial code.
+- Logging uses a `BS_LOG` macro: errors only in release, all levels in debug. Audio sample values
+  are never logged (MEA-2).
+- No abstractions beyond the core/app boundary.
+
+---
+
+## 5. Behavior and Sequence Diagrams
+
+### 5.1 Launch
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant W as Watch app
+  participant S as Persist
+  participant P as PKJS
+  W->>S: Load settings and table setup
+  W->>W: Show Standby
+  W->>W: Open AppMessage for settings
+  W->>W: Subscribe to shake events if the flick is enabled
+  P-->>P: Ready event, nothing to send
+```
+
+### 5.2 Arming and calibration
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor User
+  participant C as Controller
+  participant A as Audio input
+  participant D as Detector
+  participant U as Ball window
+  User->>C: Wrist flick or long Select
+  C->>A: Start capture
+  alt Start succeeded
+    C->>U: Show Calibrating in yellow
+    loop Every 20 ms frame
+      A->>D: Process samples
+    end
+    D-->>C: Noise floor settled
+    C->>U: Show Ready in green
+    C->>C: Start the one minute auto standby timer
+  else Permission denied
+    C->>U: Show the permission error
+  else Busy or unavailable
+    C->>U: Show the error with its reason
+  end
+```
+
+The calibration time is set from measurements (E-4).
+
+### 5.3 Break detection
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as Audio input
+  participant D as Detector
+  participant C as Controller
+  participant G as Geometry and speed
+  participant F as Feedback
+  participant U as Ball window
+  loop Every 20 ms frame
+    A->>A: Compare sample count with arrival time
+    opt Drop suspected
+      A->>D: Mark discontinuity
+    end
+    A->>D: Process samples
+  end
+  D-->>C: Impulse pair found
+  C->>A: Stop capture
+  C->>G: Speed from interval and table setup
+  C->>F: Short vibration and backlight
+  C->>U: Slide in the break result from the right
+```
+
+The detector only reports pairs inside the 5–40 mph window (§6.3). A pair spoiled by a suspected
+drop is shown as "--".
+
+### 5.4 Review, Keep and Miscue
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor User
+  participant U as Ball window
+  participant S as Session
+  participant C as Controller
+  U->>U: Start the auto keep timer
+  alt Select Keep, or Back or timeout with a speed
+    U->>S: Add the break to the statistics
+    U->>U: Show Kept briefly
+  else Down Miscue
+    U->>S: Count a miscue
+    U->>U: Show Miscue briefly
+  else Back or timeout with no reading
+    U->>U: Discard
+  end
+  U->>C: Review finished
+  C->>U: Slide in Ready from the left
+  C->>C: Restart capture through Calibrating
+```
+
+### 5.5 Table setup
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor User
+  participant B as Ball window
+  participant C as Controller
+  participant T as Table window
+  participant S as Persist
+  User->>B: Up, Select or Down
+  B->>C: Setup requested
+  C->>C: Stop capture if listening
+  C->>T: Push the table window and apply the change
+  loop While buttons are pressed
+    User->>T: Up changes size, Select moves left to right, Down moves back
+    T->>T: Redraw and restart the idle timer
+  end
+  User->>T: Back, or 5 s idle
+  T->>S: Save the setup if it changed
+  T->>C: Pop the window, Ready slides in from the left
+  C->>C: Restart capture if the user had armed it
+```
+
+### 5.6 Focus loss and permission changes
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant OS as PebbleOS
+  participant A as Audio input
+  participant C as Controller
+  participant U as Ball window
+  OS-->>A: Stopped by focus loss or interruption
+  A->>C: Capture lost
+  C->>U: Show Standby and remember the armed state
+  OS-->>C: Focus regained
+  C->>A: Start capture again if still armed
+  OS-->>A: Stopped because the permission was revoked
+  A->>C: Permission revoked
+  C->>U: Show the permission error
+```
+
+### 5.7 State machine
+
+```mermaid
+stateDiagram-v2
+  [*] --> Standby
+  Standby --> Calibrating: flick or long Select
+  Standby --> Error: start failed
+  Error --> Calibrating: flick or long Select
+  Calibrating --> Ready: noise floor settled
+  Calibrating --> Standby: flick or long Select
+  Ready --> Standby: flick or long Select or one minute idle
+  Ready --> Review: break detected
+  Ready --> Error: permission revoked
+  Review --> Feedback: Keep or Miscue or Back or timeout
+  Feedback --> Calibrating: after feedback
+  Ready --> Setup: Up or Select or Down
+  Standby --> Setup: Up or Select or Down
+  Setup --> Calibrating: Back or idle, was armed
+  Setup --> Standby: Back or idle, was not armed
+  Standby --> [*]: Back
+  Ready --> [*]: Back
+```
+
+The microphone is on only in Calibrating and Ready. Focus loss returns to Standby and remembers
+the armed state (§5.6). An indeterminate result that is discarded skips Feedback.
+
+---
+
+## 6. Measurement Method
+
+### 6.1 Principle (MEA-4)
+
+```
+speed = travel / (interval − propagation delay)
+```
+
+- **Interval**: second onset minus first onset, in samples (62.5 µs each).
+- **Travel**: from the cue ball's center at its start position to contact with the apex ball,
+  that is, the center-to-center distance minus one ball diameter.
+- **Propagation delay**: for a watch on the shooter, the rack impact is farther away than the cue
+  strike, so its sound arrives later. Uncorrected, readings are low.
+
+The result is the average speed over the travel.
+
+### 6.2 Signal chain (MEA-3)
+
+```mermaid
+flowchart LR
+  pcm["PCM 16 kHz<br/>int16"] --> hpf["High-pass filter<br/>first-order IIR, Q15"]
+  hpf --> env["Envelope<br/>rectify and smooth"]
+  env --> nf["Noise floor<br/>slow tracker while quiet"]
+  env --> det["Onset detector<br/>envelope over k times floor"]
+  nf --> det
+  det --> ref["Onset refinement<br/>first sample over threshold"]
+  ref --> pair["Pairing<br/>window from geometry"]
+  pair --> out["BdEvent"]
+```
+
+1. **High-pass filter**: removes DC, handling noise and low-frequency rumble. One
+   multiply-accumulate per sample in Q15.
+2. **Envelope**: rectified signal with a short attack and longer release.
+3. **Noise floor**: tracked slowly while no impulse is active. Calibrating lasts until this
+   estimate settles (E-4).
+4. **Onset detection**: an impulse starts when the envelope exceeds a multiple of the noise
+   floor and an absolute minimum. A hold-off ignores the ring-down.
+5. **Onset refinement**: the onset is the first sample of the triggering frame whose filtered
+   magnitude crosses the threshold.
+6. **Pairing**: after a cue strike, a rack impact is accepted only inside the window derived from
+   the travel distance and the 5–40 mph limits (§6.3).
+
+The filter cutoff, smoothing constants, threshold multiple, absolute minimum, hold-off and
+calibration time are chosen from recordings and recorded here when set (E-1).
+
+### 6.3 Rejection and integrity (MEA-7, MEA-8)
+
+| Condition | Outcome |
+|---|---|
+| Rack impact outside the window (implied speed below 5 mph or above 40 mph) | No result; keep listening |
+| Frame discontinuity inside the pair | Result "--" |
+| Impulses inside the hold-off | Ignored as ring-down or ball clatter |
+
+`SPEED_MIN_MPH` (5) and `SPEED_MAX_MPH` (40) are compile-time constants. At 5 mph the window is
+at most 0.9 s, on the longest 9-ft travel.
+
+**Frame-continuity guard.** The guard counts samples and records `time_ms()` as each frame
+arrives. Frames arrive on the app task, possibly in bursts of two. A drop shows as wall-clock
+time running ahead of the sample count by more than one frame plus jitter. Its reliability on
+hardware is E-2.
+
+### 6.4 Geometry (SET-1 … SET-3)
+
+**Tables** (BCA playing surface, verified before release, E-7):
+
+| Size | Playing surface | Travel, default position | Shortest / longest travel | Vertical step | Horizontal step |
+|---|---|---|---|---|---|
+| 7-ft | 78×39 in | 36.8 in | 36.8 / 58.0 in | 2.4 in | 4.9 in |
+| 8-ft | 88×44 in | 41.8 in | 41.8 / 65.9 in | 2.8 in | 5.5 in |
+| 8½-ft | 92×46 in | 43.8 in | 43.8 / 69.1 in | 2.9 in | 5.8 in |
+| 9-ft | 100×50 in | 47.8 in | 47.8 / 75.4 in | 3.1 in | 6.3 in |
+
+Ball diameter 2¼ in. The head string to the foot spot is half the playing length.
+
+**Positions:**
+- **Horizontal** (9): left rail (ball frozen to the cushion); ½, 1 and 1½ diamonds from the left
+  rail; center; then the same toward the right rail. Diamonds across the head rail are at quarters
+  of the width, so half-diamond lines are at eighths.
+- **Vertical** (9): head string, then quarter-diamond steps (L/32) toward the head rail: 1¾, 1½,
+  1¼, 1st diamond, ¾, ½, ¼, and head rail (ball frozen to the cushion).
+
+`travel = hypot(x, y) − D`, with `(x, y)` the cue ball center relative to the foot spot and `D`
+the ball diameter.
+
+**Propagation delay.** `δ = (r_rack − r_cue) / c`, with `c` ≈ 343 m/s. For a watch on the
+shooter, near the cue line, `δ ≈ travel / c`: about 3.1 ms on an 8-ft table. The bridge hand
+(about 10 in behind the cue ball) gives 3.07 ms and the cue hand (about 36 in behind) 3.06 ms, so
+the hand makes no difference.
+
+| True speed | Interval (8-ft, default position) | 1 mph equals | Uncorrected reading |
+|---|---|---|---|
+| 10 mph | 237 ms | 23.7 ms | 9.9 mph |
+| 20 mph | 119 ms | 5.9 ms | 19.5 mph |
+| 25 mph | 95 ms | 3.8 ms | 24.2 mph |
+| 30 mph | 79 ms | 2.6 ms | 28.9 mph |
+
+**Observer error** (for the README and store description). A watch worn by someone else still
+gets the shooter correction and reads high. On an 8-ft table, from the default position, with the
+observer about 1 m from the table:
+
+| Observer position | At 15 mph | At 25 mph |
+|---|---|---|
+| Behind the shooter | 15.0 | 25.0 |
+| Side rail, middle of the table | 15.3 | 25.8 |
+| Side rail, level with the rack | 15.4 | 26.1 |
+| Foot end, behind the rack | 15.6 | 26.8 |
+
+**Omitted corrections** (MEA-5): cloth speed and spin (0.1–0.2 mph of deceleration over the
+travel), Doppler shift (it changes frequency, not arrival time), air temperature (microseconds),
+and contact durations (well under 1 ms).
+
+### 6.5 Error budget at 25 mph, 8-ft table (MEA-6)
+
+At 25 mph, 1 mph is about 3.8 ms of interval, or 4 % of the distance.
+
+| Source | Magnitude | Treatment |
+|---|---|---|
+| Sample resolution | 0.06 ms | Negligible |
+| Onset jitter (two onsets) | Unknown | Must stay well below 1 ms (E-1, E-3) |
+| Propagation delay | 3.1 ms (0.8 mph) | Corrected |
+| Ball halfway between vertical steps | up to ±0.8 mph | Accepted; consistent within a session |
+| Ball halfway between horizontal steps, near a rail | up to ±0.5 mph | As above |
+| Table-to-table variation in one nominal size | up to about ±3 % | Systematic for a given table |
+| Dropped frame | −4.4 mph | Reported as "--" when detected |
+| Cloth speed, spin | ≤ 0.2 mph | Omitted |
+
+Results are consistent within a session when the cue ball is on or near a marked position and no
+frame is dropped. Absolute accuracy near 1 mph also needs onset jitter under about 1 ms.
+
+### 6.6 Accelerometer
+
+Not used. A later optional module could classify the watch position or confirm a stroke without
+changing the detector (§17).
+
+---
+
+## 7. User Interface
+
+### 7.1 Principles and colors (UI-3, UI-5)
+
+- **Button-led.** Each control is a short hint next to its button: Up top right, Select middle
+  right, Down bottom right. Back, on the left, returns or exits.
+- **Visual language** of PushTo Tool and Chess Viewer: system fonts, a centered clock, solid
+  colors that encode state, and no decoration.
+- **Billiard ball**: a white center circle holding a single large letter or number. A striped
+  ball has a colored stripe across the middle with white above and below; a solid ball fills the
+  whole screen with the color. Only break results use solid balls (BRK-3).
+
+| Role | Ball color | Pebble color | Used for |
+|---|---|---|---|
+| Good / ready | Green (6) | `GColorIslamicGreen` | Ready, Excellent, Kept |
+| Standby | Medium-dark blue | `GColorCobaltBlue` | Standby |
+| Ball number | Yellow, blue, red, purple, orange, green, maroon, black (1–8; 9–15 striped) | `GColorYellow`, `GColorBlue`, `GColorRed`, `GColorPurple`, `GColorOrange`, `GColorIslamicGreen`, `GColorBulgarianRose`, `GColorBlack` | Average, or any break when no goals are set |
+| Fair / warning | Yellow (1) | `GColorYellow` | Calibrating, Fair |
+| Poor | Maroon (7) | `GColorBulgarianRose` | Poor |
+| Bad / error | Red (3) | `GColorRed` | Error, Miscue |
+| Indeterminate | Black (8) | `GColorBlack` | "--" |
+
+A color's meaning depends on the screen: yellow is Calibrating on the ready screen and Fair on
+the result screen. Text on a stripe or solid color is white, except black on yellow and orange.
+On flint every ball is a black stripe with white text. Final shades are tuned on hardware (E-8).
+
+### 7.2 Layout (UI-1, UI-3, UI-4, HW-4)
+
+**Rectangular (emery, flint).** The stripe is 3/8 of the display height, centered on the
+display and the Select button. While listening, the Listening indicator covers the lower part
+of the bottom section; only text shown with the microphone off is placed there.
+
+| Section | emery (px) | flint (px) | Content | Button |
+|---|---|---|---|---|
+| Top | 71 | 52 | Clock, centered; below it the info line, left-aligned, with the Up hint right-aligned on the same row | Up |
+| Stripe | 85 | 63 | Label (left); circle with the glyph; Select hint (right); unit (right of the circle, low) | Select |
+| Bottom | 72 | 53 | Down hint, right-aligned, above the indicator region | Down |
+| Indicator region (bottom of the Bottom section) | 38 | 30 | Microphone on: the OS indicator only. Off: the bottom line (instruction, error guidance or session count), centered | — |
+
+**Round (gabbro).** The whole display is the ball. The sections use the full 260 px (81, 97 and
+82 px), so the stripe is centered on the display and the Select button. Hints are inset to stay
+inside the circle. The last speed and error text sit below the stripe rather than above it, and
+bottom text stays above the dome.
+
+**Fonts:**
+
+| Element | emery, gabbro | flint |
+|---|---|---|
+| Circle glyph | Bitham 42 Bold | Bitham 30 Black |
+| Clock, hints | Gothic 18 Bold | Gothic 18 Bold |
+| Side labels | Gothic 18 Bold, else 14 Bold | Gothic 14 Bold, else an abbreviation |
+| Secondary text | Gothic 18, else 14 | Gothic 14 |
+
+Glyphs are centered on their ink, not the font's line box. Bitham 42 Bold ink starts 13 px into
+the line and is 29 px tall; Bitham 30 Black starts at 9 px and is 21 px tall. The circle radius
+is 31 px on emery, 44 px on gabbro and 23 px on flint.
+
+flint uses abbreviations for labels that do not fit in Gothic 14 Bold: "Stby", "Calib.", "Exc.",
+"Avg", "None", "Skip".
+
+### 7.3 Standby and Ready screen (RDY-5 … RDY-8)
+
+| Element | Content |
+|---|---|
+| Circle | `S`, `C`, `R` or `E` |
+| Left of the circle | State label |
+| Select hint | "L", "C" or "R" |
+| Up hint | "7'", "8'", "8½'" or "9'" |
+| Down hint | "H", "D" or "R" |
+| Info line | "Last 24 MPH", hidden until a break is kept |
+| Bottom line, microphone off | "Flick wrist to begin" or "Hold Select to begin"; error guidance in the Error state |
+| Clock | "21:34" or "9:34 PM", from `clock_is_24h_style()` |
+
+**Landmark hints.** Each position rounds to its nearest landmark. Exact halves round to the head
+string or rail rather than the diamond. The table setup screen shows the exact position.
+
+| Hint | Horizontal positions | Hint | Vertical positions |
+|---|---|---|---|
+| L | Left rail, ½, 1 | H | Head string, 1¾, 1½ |
+| C | Left 1½, center, right 1½ | D | 1¼, 1st diamond, ¾ |
+| R | Right 1, ½, rail | R | ½, ¼, head rail |
+
+"R" means right on the Select hint and rail on the Down hint; each sits beside its own button.
+
+### 7.4 States and errors (RDY-2, RDY-9)
+
+| State | Letter | Stripe | Info line | Bottom line |
+|---|---|---|---|---|
+| Standby | S | Blue | Last speed | "Flick wrist to begin" / "Hold Select to begin" |
+| Calibrating | C | Yellow | — | OS indicator |
+| Ready | R | Green | Last speed | OS indicator |
+| Error: permission | E | Red | "Microphone not allowed" | "Allow it in the Pebble app" |
+| Error: busy | E | Red | "Microphone busy" | "Flick wrist to retry" / "Hold Select to retry" |
+| Error: not supported | E | Red | "Not supported" | "Update the watch firmware" |
+
+### 7.5 Break result screen (BRK-1, BRK-3, BRK-8)
+
+| Element | Content |
+|---|---|
+| Circle | "9", "27", "99" (cap) or "--" |
+| Unit | "MPH" or "km/h", bottom-right of the circle; hidden with "--" |
+| Left of the circle | Excellent, Average, Fair or Poor; empty without goals; "No reading" with "--" |
+| Ball | Color and solid or striped style of the ball with that number; goal color when a goal applies; black stripe with "--"; always a black stripe on flint |
+| Select hint | "Keep"; "Discard" with "--" ("Skip" on flint) |
+| Down hint | "Miscue" |
+| Info line | "Avg 22 · High 27 · Low 14" |
+| Bottom line | "12 breaks · 1 miscue" |
+
+The ball and goal are chosen from the displayed whole number, so the color always agrees with the
+number shown. For example, without goals 9 is a yellow stripe and 19 a purple solid; with goals a
+Poor 9 is a maroon stripe and an Average 20 an orange solid.
+
+### 7.6 Table setup screen (TBL-1 … TBL-4)
+
+- **Layout**: foot (rack) at the top, head (kitchen) at the bottom. Rectangular displays fill the
+  screen; gabbro draws a 146×206 px table on dark gray. Not to scale.
+- **Rails**: `GColorWindsorTan` wood, 12 px (9 px on flint). **Pockets**: six black circles.
+  **Diamonds**: small light dots, three per half long rail and three per short rail.
+- **Strings**: dashed lines through the second diamonds from each end.
+- **Label**: the size, for example "8-Foot" or "8½-Foot", centered on the table. The hyphen is
+  correct because the label stands for "8-foot table".
+- **Cloth**: `GColorIslamicGreen`; white on flint.
+- **Rack**: 15 balls with a 1 px gap, apex ball on the foot spot, in a wood triangle frame. The 8
+  ball is in the center of the third row; a stripe and a solid fill the back corners. Stripes
+  are horizontal or vertical bands, fixed at compile time (45° bands are illegible on 7–9 px
+  balls). The 6 and 14 balls use `GColorDarkGreen` to stand out from the cloth, and the 6 ball is
+  not placed next to the 8. On flint, solids are filled and stripes are outlined.
+- **Cue ball**: white with a dark outline at the configured position; rail positions are drawn
+  just clear of the pockets.
+
+### 7.7 Feedback screens (BRK-7)
+
+- **Kept**: green stripe, check mark in the circle, "Kept", updated statistics.
+- **Miscue**: red stripe, "X" in the circle, "Miscue", updated miscue count.
+
+Each shows for 1 s, then Standby/Ready slides in from the left.
+
+### 7.8 Buttons and animation (RDY-10, BRK-5, TBL-5, UI-6)
+
+| Screen | Up | Select | Down | Back |
+|---|---|---|---|---|
+| Standby, Ready, Error | Setup: next size | Short: setup, next horizontal position. Long: start or stop listening (retry in Error) | Setup: next vertical position | Exit |
+| Table setup | Next size | Next horizontal position | Next vertical position | Return |
+| Break result | Reserved | Keep (Discard) | Miscue | Keep |
+| Feedback | — | — | — | — |
+
+Long Up is reserved everywhere. A detected break slides in from the right; every return to
+Standby/Ready slides in from the left; table setup opens with the standard window push. No
+animation runs while a break is being timed.
+
+### 7.9 Mockups
+
+Rendered at 2× on the SDK 4.44 emulators by a non-functional prototype with static data. They
+define layout and color roles, not final values; the prototype is not in the repository.
+- Ready and Calibrating show the real OS Listening indicator.
+- The emery emulator applies display-color correction, so yellow looks pale and orange
+  salmon-colored (E-8).
+- The ½ and ¾ characters render in the system Gothic fonts on all three platforms.
+
+**Emery**
+
+![Emery status screens](docs/design/mockups/emery-status.png)
+![Emery break result screens](docs/design/mockups/emery-break.png)
+![Emery table setup screens](docs/design/mockups/emery-table.png)
+
+**Gabbro**
+
+![Gabbro status screens](docs/design/mockups/gabbro-status.png)
+![Gabbro break result screens](docs/design/mockups/gabbro-break.png)
+![Gabbro table setup screens](docs/design/mockups/gabbro-table.png)
+
+**Flint**
+
+![Flint status screens](docs/design/mockups/flint-status.png)
+![Flint break result screens](docs/design/mockups/flint-break.png)
+![Flint table setup screens](docs/design/mockups/flint-table.png)
+
+The settings page is in §9.1.
+
+---
+
+## 8. Sensors, Feedback and Power
+
+### 8.1 Microphone lifecycle and privacy (MEA-1, MEA-2)
+
+- Capture runs only in Calibrating and Ready. It stops for setup, review, Standby, errors and exit.
+- `audio_input` keeps nothing beyond the current frame. The detector keeps only filter state,
+  envelope, noise floor and onset indices.
+
+### 8.2 Restart and auto-standby (RDY-4)
+
+- After focus loss or an interruption, the app keeps the armed state and restarts capture when
+  focus returns (`app_focus_service`).
+- After the permission is revoked, it shows the permission error and does not retry by itself.
+- After 1 minute in Ready without a break, capture stops and the app returns to Standby. The
+  timer restarts after each break review. `AUTO_STANDBY_S` is a compile-time constant.
+
+### 8.3 Wrist flick (RDY-3)
+
+`gesture.c` subscribes to shake events while the flick is enabled and a Standby, Calibrating,
+Ready or Error screen is shown. Each event toggles listening. Events on other screens, including
+the vibration on the result screen, are ignored. If field use shows false triggers from cue
+strokes (E-10), the setting's default becomes Off.
+
+### 8.4 Detection feedback (BRK-4)
+
+The app calls `vibes_short_pulse()` and `light_enable_interaction()`, which honors the user's
+backlight settings. Capture has already stopped, so the vibration cannot be heard as an impulse.
+
+### 8.5 Power
+
+- The microphone is the main consumer. It runs only while listening, and auto-standby limits idle
+  listening to 1 minute. Measured drain is E-5.
+- Shake events are cheap; no accelerometer data stream is used.
+- The display is redrawn only on state changes, the minute tick and animations, never per frame.
+
+---
+
+## 9. Configuration, Messaging and Persistence
+
+### 9.1 Settings page (PH-1, BRK-2, BRK-3, BRK-6)
+
+| Section | Control | Key | Default |
+|---|---|---|---|
+| Intro | "Settings are saved on your watch. Measuring needs no phone connection." | — | — |
+| Measurement | Units: Miles per hour (MPH), Kilometers per hour (km/h) | `UNITS` | MPH |
+| Goals | Intro: "Optional. Leave a goal blank to skip it." | — | — |
+| | Excellent at or above (MPH): "Green" | `GOAL_EXC` | Blank |
+| | Fair below (MPH): "Yellow" | `GOAL_FAIR` | Blank |
+| | Poor below (MPH): "Maroon" | `GOAL_POOR` | Blank |
+| Controls | Flick wrist to start and stop listening: "Holding Select always works." | `FLICK` | On |
+| | Keep a result automatically after: Never, 1, 5, 10, 15, 30 seconds, 1 minute | `REVIEW_S` | 15 seconds |
+| About | Version, MIT license, © Edward Sandor, repository link, privacy note, "a training aid, not a measuring instrument" | — | — |
+| Credits | Libraries, artwork and references (§13) | — | — |
+
+- Goal labels show the selected unit. Changing Units converts the goal values on the page at
+  once, rounded to whole units, through a small Clay custom function.
+- Goals are whole numbers from 1 to 60. Among the goals that are set, Poor < Fair < Excellent.
+- The page is bundled with no remote assets.
+
+Rendered with Clay 1.1.0 from a draft configuration:
+
+![Settings page](docs/design/mockups/settings.png)
+
+### 9.2 AppMessage keys
+
+| Key | Type | Description |
+|---|---|---|
+| `UNITS` | uint8 | 0 MPH, 1 km/h |
+| `GOAL_EXC`, `GOAL_FAIR`, `GOAL_POOR` | uint8 | Whole units in the selected unit; 0 = not set |
+| `FLICK` | uint8 | 0 off, 1 on |
+| `REVIEW_S` | uint8 | Auto-keep seconds; 0 = never |
+
+One message, SETTINGS, goes from the phone to the watch. The watch sends nothing.
+
+### 9.3 Transfer policy (PH-2)
+
+PKJS sends SETTINGS only on `webviewclosed` after a save. Nothing is sent at launch; the watch
+uses its persisted copy.
+
+### 9.4 Persistent storage (SET-4, BRK-8)
+
+| Key | Size | Content | Written |
+|---|---|---|---|
+| 1 `PERSIST_VERSION` | 1 B | Schema version | First run or migration |
+| 2 `PERSIST_SETTINGS` | ≤ 8 B | Settings (§9.2) | On SETTINGS, if changed |
+| 3 `PERSIST_TABLE` | 3 B | Size, horizontal, vertical | When setup closes, if changed |
+
+Audio, results and statistics are never persisted.
+
+### 9.5 Manifest and permission (INF-5)
+
+```json
+"pebble": {
+  "usesPermissions": ["WatchMicrophone"]
+}
+```
+
+Manifest v2 is the SDK default; `manifestVersion` 1 is never set, because the phone never allows
+the microphone for it. Denial and revocation are reported by the API and shown as the permission
+error. The permission is added to `package.json` together with the first capture code.
+
+---
+
+## 10. Significant APIs
+
+| API | Use |
+|---|---|
+| `mic_capture_start/stop/is_active` | Audio capture (§3.1) |
+| `layer_get_unobstructed_bounds` | Listening-indicator layout (§7.2) |
+| `accel_tap_service_subscribe` | Wrist flick (§8.3) |
+| `app_focus_service_subscribe_handlers` | Restart after focus loss (§8.2) |
+| `vibes_short_pulse`, `light_enable_interaction` | Detection feedback (§8.4) |
+| `clock_is_24h_style`, `tick_timer_service_subscribe` | Clock |
+| `window_long_click_subscribe` | Long Select |
+| `PropertyAnimation`, `window_stack_push` | Slides (§7.8) |
+| `persist_*` | Settings and table setup (§9.4) |
+| `app_message_*` | SETTINGS (§9.2) |
+| `i18n_get_system_locale` | String table (§12) |
+| `time_ms` | Frame-continuity guard (§6.3) |
+| PKJS: Clay, `Pebble.sendAppMessage` | Settings page and forwarding |
+
+---
+
+## 11. Resource Analysis
+
+### 11.1 Memory
+
+| Item | Estimate |
+|---|---|
+| Detector state | < 256 B |
+| Frame buffer | None; frames are processed in the callback |
+| Windows and layers | A few KB |
+| Code | Measured before release; well within flint's 64 KB |
+
+flint (64 KB for code and heap) is the binding constraint (E-9).
+
+### 11.2 CPU per frame
+
+A 320-sample frame needs about one multiply-accumulate, one rectify-and-smooth and one compare
+per sample: a few thousand cycles, far below 1 % of the 20 ms frame period (E-9). While a pair
+is being timed, the app avoids drawing and flash writes (§3.2).
+
+### 11.3 Power
+
+See §8.5.
+
+---
+
+## 12. Localization (L10N-1, L10N-2)
+
+- Watch strings live in a `l10n.c` table keyed by string ID and selected with
+  `i18n_get_system_locale()`. US English is the only language. flint abbreviations are separate
+  entries.
+- Pebble terms: Select, Back, Up, Down, Pebble app.
+- BCA billiards terms: head string, foot spot, kitchen, rack, miscue, diamond.
+- Clay page strings live in `config.js`.
+
+---
+
+## 13. Dependencies, Artwork and Attribution
+
+### 13.1 Software (DEP-1)
+
+| Dependency | Where | License | Purpose |
+|---|---|---|---|
+| Pebble SDK 4.44 | Build, watch | SDK terms | Platform |
+| `@rebble/clay` (pinned) | Phone | MIT | Settings page |
+
+Test tooling uses only gcc, Python 3 (standard library) and Node.js.
+
+### 13.2 Artwork (ART-1 … ART-3, UI-7)
+
+| Asset | Format | Notes |
+|---|---|---|
+| App icon: 8-ball rack | SVG; PNG 144 and 80 px on green felt | Legal rack, apex down; numbers omitted when too small |
+| Menu icon | 25×25 px black and white, transparent | Simplified rack |
+| Store screenshots | Generated per platform (§14.3) | — |
+| System icons | Pebble iconography (Apache-2.0), if used | Credited in CREDITS.md |
+
+Sources are kept in `resources/source/`. On-screen balls, table and check mark are drawn with
+graphics primitives and need no bitmaps.
+
+### 13.3 Build integration (DEP-2)
+
+Clay is an npm dependency in `package.json`. No submodules are needed.
+
+---
+
+## 14. Verification, Infrastructure and Release
+
+### 14.1 Tests (INF-3)
+
+| Level | Tooling | Scope | Status |
+|---|---|---|---|
+| Host unit (C) | `make -C test/host`; gcc, no SDK | Detector on synthetic signals (impulse pairs, noise, clipping, discontinuities, re-triggers); geometry against hand calculations; units, rounding, 99 cap; goal bands; landmark rounding | Planned |
+| Audio regression | `make -C test/host corpus` | Detection rate and interval error on labeled recordings | Planned (E-1) |
+| Emulator sanity | pebble-tool, `emu-mic`, `emu-permission` | Launch; arm; Calibrating to Ready; synthetic break shows the expected speed; Keep, Miscue, timeout; setup navigation; permission denied and revoked; screenshots on all platforms | Planned |
+| Emulator comprehensive | As sanity | Plus every setup combination, both units, flick off, focus loss | Planned |
+
+- **Audio sources.** Synthetic WAV fixtures from a committed generator with fixed seeds;
+  Creative Commons break recordings as references, credited in CREDITS.md; and, once a prototype
+  exists, real breaks recorded by the developer on a physical table.
+- **Recordings** are made with a separate recorder, never by the app, with the consent of
+  everyone audible, and stored with their license. Whether they are committed is decided with E-1.
+- No AI tool is part of any test, gate or runtime path.
+
+### 14.2 Physical verification (BAS-4)
+
+Accuracy figures require this protocol on hardware:
+1. A reference interval from an independent method: high-speed video (≥ 240 fps) of the cue ball
+   crossing marked lines, or two microphones at the cue ball and the rack.
+2. Each table size, representative positions, the watch on the shooter, and at least three
+   players across the speed range.
+3. Records of the watch reading, the reference, the room, the cloth, and firmware and app
+   versions.
+4. A published summary of mean error, spread, and detection and false-trigger rates.
+
+### 14.3 GitHub workflows (INF-1, INF-2)
+
+| Workflow | Trigger | Jobs | Status |
+|---|---|---|---|
+| `build.yml` | Pull request, push, `v*` tag, manual | Build release and debug; verify package identities; upload artifacts; check the tag against `package.json` | Scaffolded |
+| `build.yml` additions | Same | Host tests and emulator sanity (pull-request gate); on tags, comprehensive tests, store screenshots per platform from a store-capture build with fixed state, GitHub release, and App Store publication through OIDC with a manual-publishing issue on failure | Planned |
+| `copilot-setup-steps.yml` | Manual, or on change | Provision the SDK for cloud agents | Scaffolded |
+
+Workflows pin pebble-tool 5.3.0 and SDK 4.44 through `.github/actions/setup-pebble`.
+
+### 14.4 Build variants (INF-4)
+
+```bash
+pebble build                    # release: build/pebble-break-speed.pbw
+pebble build -- --mode=debug    # debug:   build/break-speed-debug.pbw
+```
+
+| Aspect | Release | Debug |
+|---|---|---|
+| UUID | From `package.json` | `ca45738d-d925-4a21-926a-4f23dd10ba4d` (in `wscript`) |
+| Display name | Break Speed | Break Speed Debug |
+| Define | — | `BREAKSPEED_DEBUG=1` |
+| Optimization | SDK default (`-Os`) | `-Og -g` |
+| Logging | Errors | All levels, never audio samples |
+| Distribution | Published | Local only |
+
+A store-capture mode is added with the store-screenshot job.
+
+### 14.5 Documentation (INF-6)
+
+- `README.md`: overview, permission setup, use, privacy, accuracy and observer notes.
+- `DESIGN.md`: this document, kept as an as-built record.
+- `CREDITS.md`, `LICENSE`: attribution and license.
+- `AGENTS.md`, `.agents/skills/`: build, emulator, microphone-test and release procedures.
+- `docs/historical/`: superseded documents.
+
+---
+
+## 15. Risk Register
+
+| ID | Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|---|
+| R-1 | Dropped frames corrupt an interval undetected | Medium | High | Local bounded processing; no drawing while timing; frame guard; "--" when suspected (E-2) |
+| R-2 | Microphone response, gain control or clipping blurs onsets | Unknown | High | Hardware characterization (E-3); first threshold crossing, not the peak |
+| R-3 | The cue strike is too quiet against room noise | Medium | High | High-pass filter; adaptive floor; field data (E-6) |
+| R-4 | A cue stroke triggers the shake gesture | Low | Medium | Gesture only on status screens; field check (E-10); default Off if needed |
+| R-5 | Neighboring tables produce false pairs | Medium | Medium | 5–40 mph window; Standby; Miscue; documented limitation for loud rooms (E-6) |
+| R-6 | Microphone drain is too high | Medium | Medium | Standby at launch; 1-minute auto-standby (E-5) |
+| R-7 | The user does not allow the microphone on the app's page | Medium | High | Error text; README setup step |
+| R-8 | Firmware older than 4.44.3 | Medium | High | "Not supported" error with an update hint |
+
+---
+
+## 16. Open Items
+
+No product decisions are open. These items need measurement or data:
+
+| ID | Item | Affects |
+|---|---|---|
+| E-1 | Collect labeled recordings; choose the filter, threshold and hold-off parameters; decide whether recordings are committed | §6.2, §14.1 |
+| E-2 | Show on hardware that the frame guard detects drops; measure the drop rate | §6.3, R-1 |
+| E-3 | Characterize the watch microphone and the onset jitter of cue strikes and rack impacts | §6.5, R-2 |
+| E-4 | Noise-floor settling time, which sets the Calibrating duration | §5.2 |
+| E-5 | Microphone power draw on each platform; confirm the 1-minute auto-standby | §8.5, R-6 |
+| E-6 | False-trigger and missed-break rates in a busy pool hall; revisit the 5 mph minimum | R-3, R-5 |
+| E-7 | Verify table dimensions against the current BCA equipment specification | §6.4 |
+| E-8 | Tune stripe, cloth and text colors on hardware | §7.1 |
+| E-9 | Measure code size, heap and per-frame CPU on flint | §11 |
+| E-10 | Shake-gesture false triggers during cue strokes; confirm the flick default | §8.3, R-4 |
+| E-11 | Confirm the Listening-indicator heights on hardware (emulator: 38, 30, about 36 px) | §3, §7.2 |
+
+---
+
+## 17. Future Enhancements
+
+| Enhancement | Extension point |
+|---|---|
+| Snooker, carom and regional tables | Table dimensions in `table_geometry`; rack drawing per game |
+| Long-term statistics and export | `session.c` persistence; a phone-side history |
+| Multiple players or coach mode | Session keyed by player; Up and long Up are reserved |
+| Watch-position detection from the accelerometer | Optional core module (§6.6) |
+| Configurable auto-standby | One Clay select and one SETTINGS key |
+| Other devices | The portable core (§4.3) |
+
+---
+
+## 18. References
+
+1. Pebble developer documentation, Microphone — https://developer.repebble.com/guides/events-and-services/microphone/
+2. PebbleOS reference, Local microphone capture — https://developer.repebble.com/pebbleos/docs/reference/local-microphone/
+3. Pebble developer documentation: Accelerometer, Unobstructed Area, AppMessage — https://developer.repebble.com
+4. Pebble Iconography Style Guide — https://github.com/pebble-dev/iconography/blob/master/STYLE-GUIDE.md
+5. Billiard Congress of America, equipment specifications — https://bca-pool.com
+6. D. G. Alciatore, technical proofs on ball–cloth friction — https://billiards.colostate.edu
+7. `@rebble/clay` — https://github.com/pebble-dev/clay
+8. Pebble PushTo Tool — https://github.com/ewsandor/Pebble-PushTo-Tool
+9. Pebble Chess Viewer — https://github.com/ewsandor/Pebble-Chess-Viewer

@@ -4,32 +4,41 @@ alwaysApply: true
 
 ## Project Overview
 
-This is a Pebble smartwatch application written in C using the Pebble SDK.
+This is Break Speed, a Pebble watchapp written in C using the Pebble SDK. It estimates a
+pool break's cue ball speed by timing two impact sounds with the watch microphone. A PebbleKit
+JS component (planned) hosts the Clay settings page.
+
+**Status:** design baseline, not implemented. [DESIGN.md](DESIGN.md) is the authority: §2 holds
+the requirements, which supersede [docs/historical/REQUIREMENTS.md](docs/historical/REQUIREMENTS.md).
+Read it before product or architecture changes. Do not invent detection parameters,
+correction factors or accuracy claims; parameters still to be measured are listed in DESIGN.md
+§16. Change requirements only with the owner's agreement.
 
 ## Supported Platforms
 
-The app targets multiple Pebble watch models:
-- aplite (Pebble classic)
-- basalt (Pebble Time)
-- chalk (Pebble Time Round)
-- diorite (Pebble 2)
-- emery (Pebble Time 2)
-- flint (Pebble 2 Duo)
-- gabbro (Pebble Round 2)
+The app targets only the watches with the local Microphone API (`mic_capture_start()`):
+- emery (Pebble Time 2, 200×228 color) — primary
+- gabbro (Pebble Round 2, 260×260 round color) — primary
+- flint (Pebble 2 Duo, 144×168 black and white) — supported with abbreviations
 
-Alloy (embedded JavaScript) projects run on emery and gabbro only.
+aplite, basalt, chalk and diorite are not supported: they have no microphone or only
+dictation. `PBL_MICROPHONE` is also defined on dictation-only platforms; check
+`defined(PBL_MICROPHONE) && !defined(PBL_SDK_FROZEN)` or the start result.
 
 ## Commands
 
 ```bash
-# Build the app for all platforms
+# Build the app for all platforms (release)
 pebble build
+
+# Build the debug variant (separate UUID, installs beside release)
+pebble build -- --mode=debug
 
 # Clean build artifacts
 pebble clean
 
 # Install the app on specific emulator
-pebble install --emulator basalt
+pebble install --emulator emery
 
 # Screenshot the running emulator
 pebble screenshot --scale 6 --no-open screenshot.png
@@ -53,7 +62,28 @@ pebble screenshot --scale 6 --no-open screenshot.png   # check the new state
 
 Only keep a connection open (`pebble logs`, `--logs`) while you actually need its output. On a physical watch (`--phone` / `--cloudpebble`), an open log stream keeps Bluetooth active and drains the battery of the watch and phone. Leave out `--logs` when you only need to install, and stop any log stream as soon as you have what you need.
 
-Repeat with `--emulator <platform>` for each platform in `targetPlatforms` in package.json. Round displays (chalk, gabbro) and the smaller aplite/diorite screens need their own check.
+Repeat with `--emulator <platform>` for each platform in `targetPlatforms` in package.json. The round gabbro display and the small black-and-white flint display need their own check.
+
+### Tests
+
+No test suite exists yet. Do not claim tests passed until they have been created and run.
+The planned host, audio-regression and emulator tests are in DESIGN.md §14.1; when they are
+added, keep them deterministic, runnable locally without AI tools, and document their exact
+commands here and in README.md.
+
+### Microphone in the emulator
+
+```bash
+pebble emu-mic --emulator emery --vnc --file test/audio/<fixture>.wav   # or --tone HZ, --noise
+pebble emu-permission --emulator emery --vnc WatchMicrophone --deny     # --grant / --reset
+```
+
+- The OS Listening indicator reserves the bottom of the screen while the mic is on (emery
+  38 px, flint 30 px, gabbro dome ~36 px). Lay out with `layer_get_unobstructed_bounds()`.
+  On rect displays it shrinks to a corner square after 3 s; wait about 4 s before a screenshot.
+- Emulator audio tests check the software path only. They are not acoustic or accuracy
+  evidence (DESIGN.md §14.2).
+- Never transmit, persist or log raw audio, including in debug builds (DESIGN.md MEA-2).
 
 ### Headless Environments
 
@@ -70,22 +100,42 @@ The `--vnc` flag enables a VNC-based display backend that doesn't require X11.
 ## Project Structure
 
 ```
-src/c/           - C source files for the watchapp
-src/pkjs/        - PebbleKitJS files (currently empty)
-worker_src/c/    - Worker source files (optional, not present)
-resources/       - Images, fonts, and other resources (not present)
+src/c/                 - Watch app (currently the SDK template stub)
+src/c/core/            - (planned) portable C99 signal processing and geometry, no pebble.h
+src/pkjs/              - (planned) Clay settings page
+docs/design/mockups/   - Design mockup sheets
+.agents/skills/        - Project AI skills: building/testing, version bump
+.github/               - CI workflows and the setup-pebble action
 ```
 ## Configuration
 
-By default, this project is initialized as a watchface. To make it an app, replace "watchface": true with "watchface": false in package.json.
+The project is a watchapp (`"watchface": false`). Manifest v2 is the SDK default; the
+`WatchMicrophone` permission is added to `package.json` together with the first capture
+code (DESIGN.md §9.5).
 
 ## Architecture
 
-The application follows the standard Pebble app architecture:
+See DESIGN.md §4. Summary of the planned design:
 
-1. **Main Entry Point**: `src/c` - The `main()` function initializes the app and starts the event loop
-2. **Window Management**: Single window app with text layer for displaying button press feedback
-3. **Event Handling**: Button click handlers registered via `prv_click_config_provider` for UP, DOWN, and SELECT buttons
+1. **Core** (`src/c/core/`): portable impulse-pair detector, table geometry and speed
+   conversion. Integer/fixed-point (no FPU), time measured in samples, host-testable.
+2. **App** (`src/c/app/`): state machine, microphone lifecycle, gestures, feedback, settings,
+   session statistics, localization.
+3. **UI** (`src/c/ui/`): striped-ball screens and the table setup screen. Button hints sit next
+   to the physical Up/Select/Down buttons; layout comes from the unobstructed bounds.
+4. **Phone**: Clay settings only; the watch needs no phone connection to measure.
+
+## Code and documentation conventions
+
+- Pebble SDK C style: `prv_` prefix for static functions, descriptive `snake_case` names,
+  comments only for non-obvious intent and platform constraints.
+- Keep the core free of Pebble SDK code and dynamic allocation in the audio path.
+- Use the smallest dependency set; list dependencies and artwork, with licenses, in CREDITS.md
+  and the settings About section.
+- Update README.md for user-facing setup and use, and DESIGN.md for requirements,
+  architecture, behavior and test policy.
+- AI tools may help develop the project but are never part of the product runtime or the
+  test and release gates.
 
 ## SDK Documentation
 
@@ -155,3 +205,11 @@ pebble emu-button click up --repeat 3 --interval 100
 ## AI Code Review Guidelines
 
 - Once you think you've fulfilled the user's request, ask yourself if you see any issues with the current screenshot, and if there are any differences between the screenshot and the reference image or the user's description. If so, fix them.
+
+## Efficient Emulator Testing
+
+- Reuse the preinstalled Pebble CLI and SDK. Check `command -v pebble` and `pebble sdk list` before installing anything.
+- Reuse a running emulator. Starting another model can stop an existing emulator; on a shared machine check for running `qemu-pebble` processes first. Do not reset or delete emulator state without approval.
+- In headless environments pass `--vnc` and the same `--emulator <platform>` to every install, screenshot, logs, button and `emu-*` command.
+- Capture one screenshot per materially different UI state on emery, flint and gabbro, and inspect it. Keep logs off unless needed; bound log streams with `timeout`.
+- The project skill `.agents/skills/pebble-local-testing/` has the detailed procedures.

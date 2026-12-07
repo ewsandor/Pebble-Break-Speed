@@ -1,0 +1,13 @@
+# Pebble build output
+/build/
+/.lock-waf_*
+
+# Pebble packages (installed from package.json)
+/node_modules/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Default local screenshot
+/screenshot.png

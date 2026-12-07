@@ -1,0 +1,78 @@
+# Initial CI scaffold (DESIGN.md §15.3). Host tests, emulator sanity, store screenshots and
+# publishing are added as their suites are implemented.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pebble
+
+      - name: Read app metadata
+        id: meta
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Verify tag matches package version
+        if: github.ref_type == 'tag'
+        run: |
+          if [ "${GITHUB_REF_NAME#v}" != "${{ steps.meta.outputs.version }}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package.json version ${{ steps.meta.outputs.version }}" >&2
+            exit 1
+          fi
+
+      - name: Build release
+        run: |
+          pebble build
+          mkdir -p dist
+          cp build/pebble-break-speed.pbw "dist/Break-Speed-${{ steps.meta.outputs.version }}.pbw"
+
+      - name: Build debug mode
+        run: pebble build -- --mode=debug
+
+      - name: Verify release and debug package identities
+        run: |
+          python3 - <<'PY'
+          import json, zipfile
+          project = json.load(open("package.json", encoding="utf-8"))["pebble"]
+          def info(path):
+              with zipfile.ZipFile(path) as pbw:
+                  return json.loads(pbw.read("appinfo.json"))
+          import glob
+          release = info(glob.glob("dist/Break-Speed-*.pbw")[0])
+          debug = info("build/break-speed-debug.pbw")
+          if release["uuid"].lower() != project["uuid"].lower():
+              raise SystemExit("Release UUID is incorrect")
+          if debug["uuid"].lower() == project["uuid"].lower():
+              raise SystemExit("Debug build must use a separate UUID")
+          if debug["displayName"] != project["displayName"] + " Debug":
+              raise SystemExit("Debug display name is incorrect")
+          PY
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: pbw-release
+          path: dist/*.pbw
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: pbw-debug
+          path: build/break-speed-debug.pbw
+          if-no-files-found: error

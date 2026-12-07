@@ -1,42 +1,79 @@
-# break-speed
+# Break Speed
 
-A Pebble watchapp/watchface written in C using the Pebble SDK.
+A Pebble watchapp that estimates the cue ball speed of a pool break. While listening, the
+watch microphone times the interval between the cue striking the cue ball and the cue ball
+striking the rack. The app combines that interval with the table size and cue ball position
+you choose to show the speed in MPH or km/h.
 
-## Building & running
+> **Status: designed, not yet implemented** ([DESIGN.md](DESIGN.md)). Break Speed is a training
+> aid, not a measuring instrument; no accuracy figure is published until it has been verified on
+> real tables.
+
+## Supported watches
+
+| Watch | Platform | Support |
+|---|---|---|
+| Pebble Time 2 | emery | Full |
+| Pebble Round 2 | gabbro | Full |
+| Pebble 2 Duo | flint | Full (some labels abbreviated) |
+
+Older watches (Pebble, Pebble Time, Pebble Time Round, Pebble 2) do not provide the
+microphone interface the app needs. Firmware 4.44.3 or later is required.
+
+## Interface mockups
+
+| Ready | Break result | Table setup |
+|---|---|---|
+| ![Ready](docs/design/mockups/emery-status.png) | ![Break](docs/design/mockups/emery-break.png) | ![Table](docs/design/mockups/emery-table.png) |
+
+More screens for every platform are in [DESIGN.md §7.9](DESIGN.md#79-mockups).
+
+## Setup (planned)
+
+1. Install Break Speed from the Pebble app store.
+2. In the Pebble mobile app, open Break Speed's page and **allow the microphone**. An
+   automatic permission setting is not sufficient; the permission must be allowed for the app.
+3. Optionally open the app's settings to choose units, speed goals, the wrist flick and the
+   auto-keep time.
+
+## Use (planned)
+
+| Button | Ready / Standby screen | Break result | Table setup |
+|---|---|---|---|
+| Up | Table size (7, 8, 8½, 9 ft) | — | Table size |
+| Select | Cue ball left–right (hold: start/stop listening) | Keep | Cue ball left–right |
+| Down | Cue ball distance from the head string | Miscue | Cue ball distance from the head string |
+| Back | Exit | Keep and return | Return |
+
+Start listening by flicking your wrist or holding Select. Place the cue ball on the position
+shown, then break. The result appears with a short vibration; press Select to keep it or Down
+to mark a miscue. Kept breaks form the session average, high and low; miscues are counted
+separately. The app stops listening after a minute without a break.
+
+Wear the watch yourself while breaking. The app corrects for where the shooter's watch hears
+the two impacts; a watch worn by an observer reads high, by up to about 2 mph at 25 mph when
+standing behind the rack.
+
+Each result looks like the pool ball with its number: 1–8 solid, 9–15 striped, repeating
+from 16. Optional speed goals in the settings recolor the result green for excellent, yellow for
+fair and maroon for poor.
+
+## Privacy
+
+Audio is analyzed on the watch as it is heard. It is never recorded, stored or sent to the
+phone or the internet.
+
+## Building
 
 ```sh
-pebble build                          # build for all targetPlatforms
-pebble install --emulator emery       # install on the emery emulator
-pebble install --phone <ip>           # install to a paired phone
+pebble build                     # release: build/pebble-break-speed.pbw
+pebble build -- --mode=debug     # debug, separate app ID: build/break-speed-debug.pbw
+pebble install --emulator emery
 ```
 
-## Target platforms
+No test suite exists yet; the planned tests are described in
+[DESIGN.md §14](DESIGN.md#14-verification-infrastructure-and-release).
 
-`targetPlatforms` in `package.json` controls which watches you build for. The
-modern Pebble hardware is **emery** (Pebble Time 2), **gabbro** (Pebble Round
-2), and **flint** (Pebble 2 Duo); the original Pebble platforms (aplite,
-basalt, chalk, diorite) are included by default for backwards compatibility.
+## License
 
-With `"flexible": true` beside it, `rect` and `round` build one binary for every
-display of that shape, in colour and in black and white, so the app also fills
-the display of watches newer than the SDK. Lay out from the window bounds rather
-than from a display size, and ask `platform_has_feature()` for what a watch has.
-Run `pebble doctor` to find what ties the source to one display.
-
-## Project layout
-
-```
-src/c/           C source for the watchapp
-src/pkjs/        PebbleKit JS (phone-side) source, if any
-worker_src/c/    Background worker source, if any
-resources/       Images, fonts, and other bundled resources
-package.json     Project metadata (UUID, platforms, resources, message keys)
-wscript          Build rules — usually no need to edit
-```
-
-By default this project is configured as a watchapp. To make it a watchface,
-set `pebble.watchapp.watchface` to `true` in `package.json`.
-
-## Documentation
-
-Full SDK docs, tutorials, and API reference: <https://developer.repebble.com>
+MIT, © Edward Sandor. See [LICENSE](LICENSE) and [CREDITS.md](CREDITS.md).

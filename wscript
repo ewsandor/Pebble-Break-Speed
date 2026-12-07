@@ -7,10 +7,37 @@ import os.path
 
 top = '.'
 out = 'build'
+# Debug builds use their own UUID so they install beside the release app (DESIGN.md §15.4).
+DEBUG_UUID = 'ca45738d-d925-4a21-926a-4f23dd10ba4d'
+
+
+def apply_build_variant(ctx):
+    mode = getattr(ctx.options, 'mode', 'release')
+    if mode == 'release':
+        return
+
+    for env in [ctx.env] + list(ctx.all_envs.values()):
+        if not hasattr(env, 'PROJECT_INFO'):
+            continue
+        project_info = dict(env.PROJECT_INFO)
+        project_info.update({
+            'name': 'break-speed-' + mode,
+            'uuid': DEBUG_UUID,
+            'displayName': 'Break Speed Debug',
+            'shortName': 'Break Speed Debug',
+            'longName': 'Break Speed Debug',
+        })
+        env.PROJECT_INFO = project_info
+        env.append_value('DEFINES', ['BREAKSPEED_DEBUG=1'])
+        env.append_value('CFLAGS', ['-Og', '-g'])
+
+    ctx.env.BUNDLE_NAME = 'break-speed-' + mode + '.pbw'
 
 
 def options(ctx):
     ctx.load('pebble_sdk')
+    ctx.add_option('--mode', dest='mode', default='release', choices=('release', 'debug'),
+                   help='Build mode: release (default) or debug')
 
 
 def configure(ctx):
@@ -21,10 +48,12 @@ def configure(ctx):
     Universal configuration: add your change prior to calling ctx.load('pebble_sdk').
     """
     ctx.load('pebble_sdk')
+    apply_build_variant(ctx)
 
 
 def build(ctx):
     ctx.load('pebble_sdk')
+    apply_build_variant(ctx)
 
     build_worker = os.path.exists('worker_src')
     binaries = []
