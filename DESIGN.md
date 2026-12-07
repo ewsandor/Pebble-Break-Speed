@@ -2,15 +2,15 @@
 
 | | |
 |---|---|
-| **Status** | Design baseline. Not implemented; the repository contains the SDK template stub plus build and CI scaffolding. |
-| **Version** | 1.0 |
+| **Status** | Implemented on emery, flint and gabbro and tested in the emulator. Detection parameters are provisional until hardware data is available (§16). |
+| **Version** | 1.1 |
 | **Author** | Edward Sandor |
 | **License** | MIT ([LICENSE](LICENSE)). Third-party acknowledgements: §13 and [CREDITS.md](CREDITS.md) |
 | **Supersedes** | [docs/historical/REQUIREMENTS.md](docs/historical/REQUIREMENTS.md) |
 
 This document is the authority for the Break Speed watchapp. §2 states the requirements, which
 supersede the original requirements document. The remaining sections describe how the
-requirements are met. Items that need measurement on hardware are listed in §16.
+requirements are met, as built. Items that need measurement on hardware are listed in §16.
 
 The design reuses patterns from the author's
 [Pebble PushTo Tool](https://github.com/ewsandor/Pebble-PushTo-Tool) and
@@ -412,20 +412,30 @@ GoalBand speed_band(uint8_t displayed, const Goals *goals);  /* compares the sho
 uint8_t speed_ball(uint8_t displayed);  /* pool ball 1..15 for the shown number, repeating */
 ```
 
-### 4.4 Source tree (planned)
+The headers add small helpers used by the app and tests: `bd_default_tuning()`,
+`bd_is_timing()` and `bd_phase()`; `geo_default_setup()`, `geo_validate()`,
+`geo_hint_horizontal()` and `geo_hint_vertical()` (the landmark hints); `speed_window()` (the
+pairing window in samples) and `speed_mph_to_mm_per_s()`. Geometry is computed in 1/3200 in, so
+the eighths of the width and 32nds of the length are exact.
+
+### 4.4 Source tree
 
 ```
 src/c/main.c              Entry point
-src/c/app/                controller, audio_input, gesture, feedback, settings, session, l10n, log
+src/c/app/                controller, audio_input, gesture, feedback, settings, session, l10n, log.h
 src/c/ui/                 ball_window, table_window, theme, layout
 src/c/core/               break_detect, table_geometry, speed (portable C99)
 src/pkjs/index.js         Clay setup and settings forwarding
 src/pkjs/config.js        Clay page definition, About and Credits
-resources/images/         Menu icon and store artwork
+src/pkjs/custom-clay.js   Goal units and order on the page
+src/pkjs/settings.js      Page values to the SETTINGS message
+resources/images/         Menu icon and store icons (generated)
 resources/source/         SVG sources
-test/host/                Host C unit tests for src/c/core (gcc, no SDK)
-test/audio/               Synthetic WAV fixtures and their generator
-test/emulator/            Emulator sanity and store-screenshot scripts
+tools/                    Artwork build, Clay page preview
+test/host/                Host C unit tests and the audio regression runner (gcc, no SDK)
+test/audio/               Synthetic WAV fixture generator
+test/pkjs/                Node and headless-browser tests for the phone side
+test/emulator/            Emulator sanity, comprehensive and store-screenshot scripts
 docs/design/mockups/      Design mockups
 docs/historical/          Superseded documents
 .github/                  Workflows and setup action
@@ -491,7 +501,8 @@ sequenceDiagram
   end
 ```
 
-The calibration time is set from measurements (E-4).
+Calibrating lasts at least 0.5 s and at most 2 s, ending when the noise floor moves less than
+1/16 over a frame. These values are provisional (E-4).
 
 ### 5.3 Break detection
 
@@ -653,13 +664,28 @@ flowchart LR
    estimate settles (E-4).
 4. **Onset detection**: an impulse starts when the envelope exceeds a multiple of the noise
    floor and an absolute minimum. A hold-off ignores the ring-down.
-5. **Onset refinement**: the onset is the first sample of the triggering frame whose filtered
-   magnitude crosses the threshold.
+5. **Onset refinement**: the onset is the first sample whose filtered magnitude crossed the
+   threshold since the envelope was last below half of it, so the envelope's rise time does not
+   delay the onset.
 6. **Pairing**: after a cue strike, a rack impact is accepted only inside the window derived from
-   the travel distance and the 5–40 mph limits (§6.3).
+   the travel distance and the 5–40 mph limits (§6.3). An impulse sooner than the window is
+   ignored and the cue strike kept; once the window has passed, the next impulse becomes the
+   new cue strike.
 
-The filter cutoff, smoothing constants, threshold multiple, absolute minimum, hold-off and
-calibration time are chosen from recordings and recorded here when set (E-1).
+The threshold is computed once per frame from the noise floor. The parameters are provisional
+starting values in `bd_default_tuning()`, to be replaced from labeled recordings (E-1):
+
+| Parameter | Provisional value |
+|---|---|
+| High-pass cutoff | About 1 kHz (pole 22124 in Q15) |
+| Envelope attack, release | Shift 1; shift 6 (about 4 ms) |
+| Noise-floor tracking | Shift 11 (about 128 ms) |
+| Threshold | 8 × noise floor, at least 1000 (filtered units) |
+| Hold-off | 20 ms |
+| Calibration | 0.5 s minimum, 2 s maximum (E-4) |
+
+On the synthetic fixtures (§14.1) every expected break is found, with onset errors up to
+0.3 ms. This checks the software only; it is not accuracy evidence.
 
 ### 6.3 Rejection and integrity (MEA-7, MEA-8)
 
@@ -672,10 +698,13 @@ calibration time are chosen from recordings and recorded here when set (E-1).
 `SPEED_MIN_MPH` (5) and `SPEED_MAX_MPH` (40) are compile-time constants. At 5 mph the window is
 at most 0.9 s, on the longest 9-ft travel.
 
-**Frame-continuity guard.** The guard counts samples and records `time_ms()` as each frame
-arrives. Frames arrive on the app task, possibly in bursts of two. A drop shows as wall-clock
-time running ahead of the sample count by more than one frame plus jitter. Its reliability on
-hardware is E-2.
+**Frame-continuity guard.** The guard counts samples and accumulates elapsed time from
+`time_ms()` as each frame arrives. Frames arrive on the app task, possibly in bursts of two. A
+drop shows as wall-clock time running ahead of the sample count, relative to the smallest lag
+seen, by more than one frame plus a 12 ms jitter allowance (provisional, E-2). Elapsed time is
+summed from the millisecond field between frames, because frames are always well under a second
+apart and the emulator's seconds and milliseconds are not in step; a gap of 2 s or more is
+always a drop. Its reliability on hardware is E-2.
 
 ### 6.4 Geometry (SET-1 … SET-3)
 
@@ -705,12 +734,14 @@ shooter, near the cue line, `δ ≈ travel / c`: about 3.1 ms on an 8-ft table. 
 (about 10 in behind the cue ball) gives 3.07 ms and the cue hand (about 36 in behind) 3.06 ms, so
 the hand makes no difference.
 
-| True speed | Interval (8-ft, default position) | 1 mph equals | Uncorrected reading |
+| True speed | Travel time (8-ft, default position) | 1 mph equals | Uncorrected reading |
 |---|---|---|---|
 | 10 mph | 237 ms | 23.7 ms | 9.9 mph |
 | 20 mph | 119 ms | 5.9 ms | 19.5 mph |
 | 25 mph | 95 ms | 3.8 ms | 24.2 mph |
 | 30 mph | 79 ms | 2.6 ms | 28.9 mph |
+
+The watch hears the travel time plus the 3.1 ms delay, for example 98 ms at 25 mph.
 
 **Observer error** (for the README and store description). A watch worn by someone else still
 gets the shooter correction and reads high. On an 8-ft table, from the default position, with the
@@ -905,7 +936,8 @@ animation runs while a break is being timed.
 ### 7.9 Mockups
 
 Rendered at 2× on the SDK 4.44 emulators by a non-functional prototype with static data. They
-define layout and color roles, not final values; the prototype is not in the repository.
+define layout and color roles; the prototype is not in the repository. The implemented screens
+match them; `test/emulator/run.py` captures the real screens on every platform.
 - Ready and Calibrating show the real OS Listening indicator.
 - The emery emulator applies display-color correction, so yellow looks pale and orange
   salmon-colored (E-8).
@@ -992,7 +1024,7 @@ backlight settings. Capture has already stopped, so the vibration cannot be hear
 - Goals are whole numbers from 1 to 60. Among the goals that are set, Poor < Fair < Excellent.
 - The page is bundled with no remote assets.
 
-Rendered with Clay 1.1.0 from a draft configuration:
+The page as built, rendered with Clay 1.1.0 by `tools/clay_preview.js`:
 
 ![Settings page](docs/design/mockups/settings.png)
 
@@ -1032,7 +1064,7 @@ Audio, results and statistics are never persisted.
 
 Manifest v2 is the SDK default; `manifestVersion` 1 is never set, because the phone never allows
 the microphone for it. Denial and revocation are reported by the API and shown as the permission
-error. The permission is added to `package.json` together with the first capture code.
+error. `package.json` declares the permission.
 
 ---
 
@@ -1060,14 +1092,16 @@ error. The permission is added to `package.json` together with the first capture
 
 ### 11.1 Memory
 
-| Item | Estimate |
+| Item | Measured (SDK 4.44 emulators) |
 |---|---|
-| Detector state | < 256 B |
+| Code | About 13.5 KB on each platform (`arm-none-eabi-size`) |
+| Static data | 0.25 KB data, 0.3 KB bss; detector state under 256 B |
 | Frame buffer | None; frames are processed in the callback |
-| Windows and layers | A few KB |
-| Code | Measured before release; well within flint's 64 KB |
+| Heap | Under 2 KB peak, including two ball windows and the table window |
+| Microphone service | About 644 B of the app heap, held from the first capture until exit |
 
-flint (64 KB for code and heap) is the binding constraint (E-9).
+flint (64 KB for code and heap) is the binding constraint. Per-frame CPU and hardware figures
+remain E-9.
 
 ### 11.2 CPU per frame
 
@@ -1101,14 +1135,15 @@ See §8.5.
 | Pebble SDK 4.44 | Build, watch | SDK terms | Platform |
 | `@rebble/clay` (pinned) | Phone | MIT | Settings page |
 
-Test tooling uses only gcc, Python 3 (standard library) and Node.js.
+Test tooling uses gcc, Python 3 (standard library), Node.js and, for the Clay page self-test, a
+headless Chromium or Chrome. Artwork generation uses Inkscape and Pillow.
 
 ### 13.2 Artwork (ART-1 … ART-3, UI-7)
 
 | Asset | Format | Notes |
 |---|---|---|
-| App icon: 8-ball rack | SVG; PNG 144 and 80 px on green felt | Legal rack, apex down; numbers omitted when too small |
-| Menu icon | 25×25 px black and white, transparent | Simplified rack |
+| App icon: 8-ball rack | SVG; 1024, 144 and 80 px PNGs on green felt | Legal rack, apex down, with touching balls and a rounded wood frame tangent to the outer balls. Stripe angles vary within the Pebble Iconography palette; some white number spots are hidden. The frame fills the width with 12/144 side margins and sits optically low, with empty space above and below in a 3:2 ratio (21 and 14 px at 144 px). |
+| Menu icon | 25×25 px black and white, transparent background | Five solids and five white balls with black stripes. A white pixel suggests the number on the center solid (the 8 ball) and two other solids. Stripe angles are pixel-aligned at 0°, 45°, 90° and 135°. The rack is centered horizontally and optically centered vertically: it sits 1 px low (3 empty rows above, 2 below) because the apex-down rack is heavier at the top. |
 | Store screenshots | Generated per platform (§14.3) | — |
 | System icons | Pebble iconography (Apache-2.0), if used | Credited in CREDITS.md |
 
@@ -1127,16 +1162,22 @@ Clay is an npm dependency in `package.json`. No submodules are needed.
 
 | Level | Tooling | Scope | Status |
 |---|---|---|---|
-| Host unit (C) | `make -C test/host`; gcc, no SDK | Detector on synthetic signals (impulse pairs, noise, clipping, discontinuities, re-triggers); geometry against hand calculations; units, rounding, 99 cap; goal bands; landmark rounding | Planned |
-| Audio regression | `make -C test/host corpus` | Detection rate and interval error on labeled recordings | Planned (E-1) |
-| Emulator sanity | pebble-tool, `emu-mic`, `emu-permission` | Launch; arm; Calibrating to Ready; synthetic break shows the expected speed; Keep, Miscue, timeout; setup navigation; permission denied and revoked; screenshots on all platforms | Planned |
-| Emulator comprehensive | As sanity | Plus every setup combination, both units, flick off, focus loss | Planned |
+| Host unit (C) | `make -C test/host`; gcc, no SDK | Detector on synthetic signals (impulse pairs, noise, clipping, discontinuities, re-triggers, calibration); geometry against §6.4; units, rounding, 99 cap; goal bands; ball sequence; landmark rounding | Implemented |
+| Audio regression | `make -C test/host corpus` | Detection rate, onset error and reading on labeled WAVs: 15 synthetic fixtures now; recordings with E-1 (`LABELS=`) | Implemented |
+| Phone side | `node test/pkjs/settings.test.js`; `python3 test/pkjs/clay_selftest.py` | SETTINGS conversion and validation; goal unit conversion and order on the Clay page | Implemented |
+| Emulator sanity | `python3 test/emulator/run.py`; `--release-smoke` | Launch; arm; Calibrating to Ready; synthetic breaks show the expected speed; Keep, Miscue, auto-keep; 5–40 mph limits; setup navigation; wrist flick; permission denied and revoked; screenshot colors on all platforms; release build launch and arm | Implemented |
+| Emulator comprehensive | `run.py --tier comprehensive` | Plus Back on a result, goals and solid balls, km/h, every table size at the default and two corner positions, focus loss, flick off | Implemented |
+| Store screenshots | `python3 test/emulator/store_screenshots.py` | Four screens per platform from a fixed state | Implemented |
 
 - **Audio sources.** Synthetic WAV fixtures from a committed generator with fixed seeds;
   Creative Commons break recordings as references, credited in CREDITS.md; and, once a prototype
   exists, real breaks recorded by the developer on a physical table.
 - **Recordings** are made with a separate recorder, never by the app, with the consent of
   everyone audible, and stored with their license. Whether they are committed is decided with E-1.
+- The emulator suites drive the debug build, whose screens equal release, through buttons,
+  `emu-tap`, `emu-mic`, `emu-permission`, AppMessage and the REPL, and check its log and
+  screenshot colors. Emulator frame timing jitters more than hardware, so a break that reads
+  "--" is replayed once.
 - No AI tool is part of any test, gate or runtime path.
 
 ### 14.2 Physical verification (BAS-4)
@@ -1154,9 +1195,9 @@ Accuracy figures require this protocol on hardware:
 
 | Workflow | Trigger | Jobs | Status |
 |---|---|---|---|
-| `build.yml` | Pull request, push, `v*` tag, manual | Build release and debug; verify package identities; upload artifacts; check the tag against `package.json` | Scaffolded |
-| `build.yml` additions | Same | Host tests and emulator sanity (pull-request gate); on tags, comprehensive tests, store screenshots per platform from a store-capture build with fixed state, GitHub release, and App Store publication through OIDC with a manual-publishing issue on failure | Planned |
-| `copilot-setup-steps.yml` | Manual, or on change | Provision the SDK for cloud agents | Scaffolded |
+| `build.yml` | Pull request, push, `v*` tag, manual | Build release and debug; verify package identities and the microphone permission; host and phone-side tests; emulator sanity and release smoke per platform; a stable `sanity` gate | Implemented |
+| `build.yml`, tags | `v*` tag | GitHub release; comprehensive emulator tests per platform; release gate; store screenshots per platform; App Store publication through OIDC (`vars.APPSTORE_APP_ID`, environment "Pebble Appstore"), with a manual-publishing issue on failure | Implemented, not yet run in CI |
+| `copilot-setup-steps.yml` | Manual, or on change | Provision the SDK for cloud agents | Implemented |
 
 Workflows pin pebble-tool 5.3.0 and SDK 4.44 through `.github/actions/setup-pebble`.
 
@@ -1176,14 +1217,17 @@ pebble build -- --mode=debug    # debug:   build/break-speed-debug.pbw
 | Logging | Errors | All levels, never audio samples |
 | Distribution | Published | Local only |
 
-A store-capture mode is added with the store-screenshot job.
+No separate store-capture mode is needed: store screenshots use the debug build, whose screens
+equal release, with a fixed clock and fixed goals (§14.3).
 
 ### 14.5 Documentation (INF-6)
 
 - `README.md`: overview, permission setup, use, privacy, accuracy and observer notes.
 - `DESIGN.md`: this document, kept as an as-built record.
 - `CREDITS.md`, `LICENSE`: attribution and license.
-- `AGENTS.md`, `.agents/skills/`: build, emulator, microphone-test and release procedures.
+- `AGENTS.md`, `.agents/skills/`: procedures for AI-assisted development: local testing and
+  debugging, emulator management, detector tuning and calibration, the Clay page, artwork,
+  design refinement and version bumps.
 - `docs/historical/`: superseded documents.
 
 ---
@@ -1217,7 +1261,7 @@ No product decisions are open. These items need measurement or data:
 | E-6 | False-trigger and missed-break rates in a busy pool hall; revisit the 5 mph minimum | R-3, R-5 |
 | E-7 | Verify table dimensions against the current BCA equipment specification | §6.4 |
 | E-8 | Tune stripe, cloth and text colors on hardware | §7.1 |
-| E-9 | Measure code size, heap and per-frame CPU on flint | §11 |
+| E-9 | Measure per-frame CPU and heap on flint hardware (emulator sizes are in §11.1) | §11 |
 | E-10 | Shake-gesture false triggers during cue strokes; confirm the flick default | §8.3, R-4 |
 | E-11 | Confirm the Listening-indicator heights on hardware (emulator: 38, 30, about 36 px) | §3, §7.2 |
 

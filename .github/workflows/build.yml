@@ -1,5 +1,7 @@
-# Initial CI scaffold (DESIGN.md §15.3). Host tests, emulator sanity, store screenshots and
-# publishing are added as their suites are implemented.
+# Build, test and publish (DESIGN.md §14.3).
+# Pull requests and pushes: build, host tests and emulator sanity on every platform.
+# v* tags: GitHub release, comprehensive emulator tests, store screenshots, then App Store
+# publication through OIDC, with a manual-publishing issue if publication fails.
 name: Build
 
 on:
@@ -13,6 +15,9 @@ on:
 permissions:
   contents: read
 
+env:
+  APPSTORE_API_BASE: https://appstore-api.repebble.com
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -21,13 +26,18 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      platforms: ${{ steps.meta.outputs.platforms }}
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-pebble
 
       - name: Read app metadata
         id: meta
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "platforms=$(node -p "JSON.stringify(require('./package.json').pebble.targetPlatforms)")" >> "$GITHUB_OUTPUT"
 
       - name: Verify tag matches package version
         if: github.ref_type == 'tag'
@@ -49,12 +59,11 @@ jobs:
       - name: Verify release and debug package identities
         run: |
           python3 - <<'PY'
-          import json, zipfile
+          import glob, json, zipfile
           project = json.load(open("package.json", encoding="utf-8"))["pebble"]
           def info(path):
               with zipfile.ZipFile(path) as pbw:
                   return json.loads(pbw.read("appinfo.json"))
-          import glob
           release = info(glob.glob("dist/Break-Speed-*.pbw")[0])
           debug = info("build/break-speed-debug.pbw")
           if release["uuid"].lower() != project["uuid"].lower():
@@ -63,6 +72,8 @@ jobs:
               raise SystemExit("Debug build must use a separate UUID")
           if debug["displayName"] != project["displayName"] + " Debug":
               raise SystemExit("Debug display name is incorrect")
+          if "WatchMicrophone" not in json.dumps(release):
+              raise SystemExit("Release package does not declare WatchMicrophone")
           PY
 
       - uses: actions/upload-artifact@v6
@@ -76,3 +87,244 @@ jobs:
           name: pbw-debug
           path: build/break-speed-debug.pbw
           if-no-files-found: error
+
+  host-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Core unit tests
+        run: make -C test/host
+      - name: Audio regression on the synthetic fixtures
+        run: make -C test/host corpus
+      - name: Phone settings conversion
+        run: node test/pkjs/settings.test.js
+      - name: Clay page self-test
+        run: python3 test/pkjs/clay_selftest.py
+
+  sanity-emulator:
+    needs: [build, host-tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.build.outputs.platforms) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pebble
+      - name: Sanity suite (debug build)
+        run: python3 test/emulator/run.py --tier sanity --platform "${{ matrix.platform }}"
+      - name: Release smoke test
+        run: python3 test/emulator/run.py --release-smoke --platform "${{ matrix.platform }}"
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: sanity-${{ matrix.platform }}
+          path: build/emulator-tests/
+          if-no-files-found: warn
+
+  # Stable required status for branch protection, including merge queues.
+  sanity:
+    if: always()
+    needs: [build, host-tests, sanity-emulator]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require build, host tests and every emulator
+        run: |
+          test "${{ needs.build.result }}" = success
+          test "${{ needs.host-tests.result }}" = success
+          test "${{ needs.sanity-emulator.result }}" = success
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [sanity]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: pbw-release
+          path: dist
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*.pbw
+          generate_release_notes: true
+
+  comprehensive:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [build, sanity]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.build.outputs.platforms) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pebble
+      - name: Comprehensive suite
+        run: python3 test/emulator/run.py --tier comprehensive --platform "${{ matrix.platform }}"
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: comprehensive-${{ matrix.platform }}
+          path: build/emulator-tests/
+          if-no-files-found: warn
+
+  comprehensive-gate:
+    if: always() && !cancelled() && github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [sanity, release, comprehensive]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the release gate
+        run: |
+          test "${{ needs.sanity.result }}" = success
+          test "${{ needs.release.result }}" = success
+          test "${{ needs.comprehensive.result }}" = success
+
+  store-screenshots:
+    needs: [build, comprehensive-gate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.build.outputs.platforms) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pebble
+      - name: Capture store screenshots
+        run: python3 test/emulator/store_screenshots.py --platform "${{ matrix.platform }}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: store-screenshots-${{ matrix.platform }}
+          path: build/store-screenshots/${{ matrix.platform }}/*.png
+          if-no-files-found: error
+      - name: Upload capture logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: store-screenshot-logs-${{ matrix.platform }}
+          path: build/store-work/
+          if-no-files-found: warn
+
+  publish:
+    needs: [build, comprehensive-gate, store-screenshots]
+    runs-on: ubuntu-24.04
+    environment: Pebble Appstore
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      outcome: ${{ steps.publish.outcome }}
+      stage: ${{ steps.publish.outputs.stage }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: pbw-release
+          path: dist
+      - name: Publish to Pebble App Store
+        id: publish
+        continue-on-error: true
+        env:
+          APP_ID: ${{ vars.APPSTORE_APP_ID }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          echo "stage=configuration" >> "$GITHUB_OUTPUT"
+          test -n "$APP_ID" || { echo "APPSTORE_APP_ID is not configured" >&2; exit 1; }
+          UUID=$(jq -er '.pebble.uuid | select(type == "string" and length > 0) | ascii_downcase' package.json)
+          echo "stage=authentication" >> "$GITHUB_OUTPUT"
+          TOKEN=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$APPSTORE_API_BASE" | jq -er '.value | select(type == "string" and length > 0)')
+          echo "::add-mask::$TOKEN"
+          echo "stage=listing" >> "$GITHUB_OUTPUT"
+          APP=$(curl -fsS -H "Authorization: Bearer ""$TOKEN" "$APPSTORE_API_BASE/api/v1/developer/me" | \
+            jq -ce --arg uuid "$UUID" '
+              [.apps[] | select((.app_uuid // "" | ascii_downcase) == $uuid)] |
+              if length == 1 then .[0] else error("Expected one App Store listing for the app UUID") end |
+              if (.app_id | type == "string" and length > 0) and
+                 (.versions | type == "array" and all(.[]; type == "string"))
+              then . else error("App Store response is missing an app ID or versions") end')
+          test "$(jq -r '.app_id' <<<"$APP")" = "$APP_ID" || { echo "APPSTORE_APP_ID does not match the app UUID" >&2; exit 1; }
+          if jq -e --arg version "$VERSION" '.versions | index($version) != null' <<<"$APP" >/dev/null; then
+            echo "Version $VERSION already exists in the App Store."
+            exit 0
+          fi
+          echo "stage=upload" >> "$GITHUB_OUTPUT"
+          curl -fsS -H "Authorization: Bearer ""$TOKEN" \
+            --form-string "version=$VERSION" \
+            -F "pbwFile=@dist/Break-Speed-$VERSION.pbw" \
+            --form-string isPublished=true \
+            "$APPSTORE_API_BASE/api/dashboard/apps/$APP_ID/releases"
+      - name: Warn about manual publishing
+        if: steps.publish.outcome == 'failure'
+        run: echo "::warning::Pebble App Store publication failed; a manual publishing issue will be created."
+
+  manual-publishing-issue:
+    if: always() && !cancelled() && needs.build.result == 'success' && needs.comprehensive-gate.result == 'success' && needs.store-screenshots.result == 'success' && needs.publish.outputs.outcome == 'failure'
+    needs: [build, comprehensive-gate, store-screenshots, publish]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - name: Create or update manual publishing issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+          FAILURE_STAGE: ${{ needs.publish.outputs.stage }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.+-][A-Za-z0-9.+-]+)?$ ]] || { echo "Invalid version" >&2; exit 1; }
+          title="Publish Break Speed v$VERSION"
+          gh release view "v$VERSION" --repo "$GH_REPO" --json url,body > release.json
+          release_url=$(jq -er '.url | select(type == "string" and length > 0)' release.json)
+          jq -er '.body | select(type == "string")' release.json > release-notes.md
+          gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired == false) | select(.name == "pbw-release" or (.name | startswith("comprehensive-")) or (.name | startswith("store-screenshots-"))) | [.name, (.id | tostring)] | @tsv' > artifacts.tsv
+          {
+            printf 'Automatic Pebble App Store publication failed during **%s**. [View the workflow run](%s).\n\n' "$FAILURE_STAGE" "$RUN_URL"
+            printf '[GitHub release v%s](%s)\n\n' "$VERSION" "$release_url"
+            printf '### Manual publishing\n\n'
+            printf '%s\n' '- [ ] Review the comprehensive test screenshots and logs.' \
+              '- [ ] Download the release PBW and publish it in the Pebble Developer Dashboard.' \
+              '- [ ] Copy the release notes below into the Pebble App Store release notes.' \
+              '- [ ] Upload the store screenshots and verify the store listing.' \
+              '- [ ] Close this issue once publication is complete.'
+            printf '\n### Release notes\n\n'
+            sed 's/^/> /' release-notes.md
+            printf '\n### Workflow artifacts\n\n'
+            while IFS=$'\t' read -r name id; do
+              printf -- '- [%s](%s/artifacts/%s)\n' "$name" "$RUN_URL" "$id"
+            done < artifacts.tsv
+            printf '\nArtifact links expire according to GitHub Actions retention settings.\n'
+          } > issue.md
+          existing=$(gh issue list --state all --search "\"$title\" in:title" --limit 1000 --json number,title,state \
+            | jq -c --arg title "$title" '[.[] | select(.title == $title)] | first // empty')
+          if [ -n "$existing" ]; then
+            number=$(jq -r '.number' <<<"$existing")
+            gh issue comment "$number" --body-file issue.md
+            gh issue edit "$number" --add-assignee ewsandor
+            if [ "$(jq -r '.state' <<<"$existing")" = "CLOSED" ]; then
+              gh issue reopen "$number"
+            fi
+          else
+            gh issue create --title "$title" --body-file issue.md --assignee ewsandor
+          fi

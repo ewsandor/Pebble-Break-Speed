@@ -6,9 +6,10 @@ alwaysApply: true
 
 This is Break Speed, a Pebble watchapp written in C using the Pebble SDK. It estimates a
 pool break's cue ball speed by timing two impact sounds with the watch microphone. A PebbleKit
-JS component (planned) hosts the Clay settings page.
+JS component hosts the Clay settings page.
 
-**Status:** design baseline, not implemented. [DESIGN.md](DESIGN.md) is the authority: §2 holds
+**Status:** implemented and emulator-tested; detection parameters are provisional until
+hardware data exists. [DESIGN.md](DESIGN.md) is the authority: §2 holds
 the requirements, which supersede [docs/historical/REQUIREMENTS.md](docs/historical/REQUIREMENTS.md).
 Read it before product or architecture changes. Do not invent detection parameters,
 correction factors or accuracy claims; parameters still to be measured are listed in DESIGN.md
@@ -66,20 +67,32 @@ Repeat with `--emulator <platform>` for each platform in `targetPlatforms` in pa
 
 ### Tests
 
-No test suite exists yet. Do not claim tests passed until they have been created and run.
-The planned host, audio-regression and emulator tests are in DESIGN.md §14.1; when they are
-added, keep them deterministic, runnable locally without AI tools, and document their exact
-commands here and in README.md.
+Tests are deterministic and run locally without AI tools (DESIGN.md §14.1). Do not claim
+tests passed unless they ran.
+
+```bash
+make -C test/host                       # core unit tests (gcc, no SDK)
+make -C test/host corpus                # audio regression on synthetic fixtures
+node test/pkjs/settings.test.js         # phone-side SETTINGS conversion
+python3 test/pkjs/clay_selftest.py      # Clay page behavior (needs Chromium/Chrome)
+python3 test/emulator/run.py [--platform emery] [--tier comprehensive] [--keep]
+python3 test/emulator/run.py --release-smoke
+python3 test/emulator/store_screenshots.py
+```
+
+Keep new tests deterministic and document their commands here and in README.md.
 
 ### Microphone in the emulator
 
 ```bash
-pebble emu-mic --emulator emery --vnc --file test/audio/<fixture>.wav   # or --tone HZ, --noise
+make -C test/host fixtures                                               # build/host-tests/audio/
+pebble emu-mic --emulator emery --vnc --file build/host-tests/audio/clean-8ft-25mph.wav
 pebble emu-permission --emulator emery --vnc WatchMicrophone --deny     # --grant / --reset
 ```
 
-- The OS Listening indicator reserves the bottom of the screen while the mic is on (emery
-  38 px, flint 30 px, gabbro dome ~36 px). Lay out with `layer_get_unobstructed_bounds()`.
+- The OS Listening indicator covers the bottom of the screen while the mic is on (emery
+  38 px, flint 30 px, gabbro dome ~36 px). Nothing that must stay visible while listening goes
+  there; `src/c/ui/layout.c` holds the layout.
   On rect displays it shrinks to a corner square after 3 s; wait about 4 s before a screenshot.
 - Emulator audio tests check the software path only. They are not acoustic or accuracy
   evidence (DESIGN.md §14.2).
@@ -100,22 +113,44 @@ The `--vnc` flag enables a VNC-based display backend that doesn't require X11.
 ## Project Structure
 
 ```
-src/c/                 - Watch app (currently the SDK template stub)
-src/c/core/            - (planned) portable C99 signal processing and geometry, no pebble.h
-src/pkjs/              - (planned) Clay settings page
+src/c/main.c           - Entry point
+src/c/app/             - State machine, microphone, settings, session, strings, logging
+src/c/ui/              - Ball and table windows, layout, colors
+src/c/core/            - Portable C99 detector, geometry and speed; no pebble.h
+src/pkjs/              - Clay settings page and SETTINGS forwarding
+resources/             - Icons (generated) and their SVG sources
+tools/                 - Artwork build, Clay page preview
+test/host/             - Host unit tests and audio regression runner
+test/audio/            - Synthetic fixture generator
+test/pkjs/             - Phone-side tests
+test/emulator/         - Emulator suites and store screenshots
 docs/design/mockups/   - Design mockup sheets
-.agents/skills/        - Project AI skills: building/testing, version bump
+.agents/skills/        - Project AI skills (see below)
 .github/               - CI workflows and the setup-pebble action
 ```
 ## Configuration
 
-The project is a watchapp (`"watchface": false`). Manifest v2 is the SDK default; the
-`WatchMicrophone` permission is added to `package.json` together with the first capture
-code (DESIGN.md §9.5).
+The project is a watchapp (`"watchface": false`), manifest v2 (the SDK default), declaring
+`WatchMicrophone` and `configurable` (DESIGN.md §9.5). Message keys are UNITS, GOAL_EXC,
+GOAL_FAIR, GOAL_POOR, FLICK and REVIEW_S (§9.2).
+
+## Project skills
+
+Use the skill in `.agents/skills/` that matches the task:
+
+| Skill | For |
+|---|---|
+| `pebble-local-testing` | Builds, every test suite, debugging, size checks, physical watch |
+| `emulator-management` | Emulator lifecycle, logs, driving the app, screenshots, quirks |
+| `detector-tuning` | Calibration and tuning of the detector and frame guard, fixtures, recordings |
+| `clay-settings` | Settings page and SETTINGS keys, offline preview and self-test |
+| `artwork-assets` | Icons, resources, store assets, credits |
+| `design-refinement` | Recording decisions and measurements in DESIGN.md, Mermaid checks, doc consistency |
+| `version-bump` | Version updates and the release flow |
 
 ## Architecture
 
-See DESIGN.md §4. Summary of the planned design:
+See DESIGN.md §4. Summary:
 
 1. **Core** (`src/c/core/`): portable impulse-pair detector, table geometry and speed
    conversion. Integer/fixed-point (no FPU), time measured in samples, host-testable.

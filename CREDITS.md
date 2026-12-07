@@ -8,8 +8,11 @@ Break Speed is released under the [MIT License](LICENSE) by Edward Sandor.
 
 ## Libraries
 
-None yet. The planned settings page uses [`@rebble/clay`](https://github.com/pebble-dev/clay)
-(MIT License); this entry becomes active when it is added to `package.json`.
+- [`@rebble/clay`](https://github.com/pebble-dev/clay) 1.1.0 — settings page framework.
+  MIT License, © 2016 Pebble Technology. Used on the phone only.
+
+Test and build tooling (not shipped): gcc, Python 3, Node.js, Chromium or Chrome for the
+settings page check, and Inkscape with Pillow for icon generation.
 
 ## Artwork
 

@@ -2,9 +2,13 @@
   "name": "break-speed",
   "author": "Sandor Laboratories",
   "version": "0.0.1",
-  "keywords": ["pebble-app"],
+  "keywords": [
+    "pebble-app"
+  ],
   "private": true,
-  "dependencies": {},
+  "dependencies": {
+    "@rebble/clay": "1.1.0"
+  },
   "pebble": {
     "displayName": "Break Speed",
     "uuid": "71d61886-1b28-47eb-b9fd-6950a78119e0",
@@ -18,11 +22,29 @@
     "watchapp": {
       "watchface": false
     },
+    "capabilities": [
+      "configurable"
+    ],
+    "usesPermissions": [
+      "WatchMicrophone"
+    ],
     "messageKeys": [
-      "dummy"
+      "UNITS",
+      "GOAL_EXC",
+      "GOAL_FAIR",
+      "GOAL_POOR",
+      "FLICK",
+      "REVIEW_S"
     ],
     "resources": {
-      "media": []
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "MENU_ICON",
+          "file": "images/menu_icon.png",
+          "menuIcon": true
+        }
+      ]
     }
   }
 }

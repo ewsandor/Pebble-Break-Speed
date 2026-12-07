@@ -1,0 +1,55 @@
+/* String table (DESIGN.md §12). US English only; other languages add a column. */
+#pragma once
+
+typedef enum {
+  STR_STANDBY,
+  STR_STANDBY_SHORT,
+  STR_CALIBRATING,
+  STR_CALIBRATING_SHORT,
+  STR_READY,
+  STR_ERROR,
+  STR_EXCELLENT,
+  STR_EXCELLENT_SHORT,
+  STR_AVERAGE,
+  STR_AVERAGE_SHORT,
+  STR_FAIR,
+  STR_POOR,
+  STR_NO_READING,
+  STR_NO_READING_SHORT,
+  STR_KEEP,
+  STR_DISCARD,
+  STR_DISCARD_SHORT,
+  STR_MISCUE,
+  STR_KEPT,
+  STR_FLICK_TO_BEGIN,
+  STR_HOLD_TO_BEGIN,
+  STR_FLICK_TO_RETRY,
+  STR_HOLD_TO_RETRY,
+  STR_ERR_PERMISSION,
+  STR_ERR_PERMISSION_HELP,
+  STR_ERR_BUSY,
+  STR_ERR_UNSUPPORTED,
+  STR_ERR_UNSUPPORTED_HELP,
+  STR_UNIT_MPH,
+  STR_UNIT_KMH,
+  STR_LAST_FMT,         /* "Last %d %s" */
+  STR_STATS_FMT,        /* "Avg %d · High %d · Low %d" */
+  STR_STATS_SHORT_FMT,  /* "Avg %d  Hi %d  Lo %d" */
+  STR_BREAK_ONE,        /* "%d break" */
+  STR_BREAK_MANY,       /* "%d breaks" */
+  STR_MISCUE_ONE,       /* "%d miscue" */
+  STR_MISCUE_MANY,      /* "%d miscues" */
+  STR_COUNT_JOIN,       /* " · " */
+  STR_SIZE_7,
+  STR_SIZE_8,
+  STR_SIZE_8_5,
+  STR_SIZE_9,
+  STR_SIZE_HINT_7,
+  STR_SIZE_HINT_8,
+  STR_SIZE_HINT_8_5,
+  STR_SIZE_HINT_9,
+  STR_ID_COUNT
+} StringId;
+
+void l10n_init(void);
+const char *l10n_get(StringId id);

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="25" height="25" viewBox="0 0 25 25" shape-rendering="crispEdges">
+  <title>Break Speed menu icon: mixed solid and striped balls, apex down</title>
+  <defs>
+    <path id="solid" d="M1 0h3v1H1zM0 1h5v3H0zM1 4h3v1H1z"/>
+    <g id="marked-solid">
+      <use href="#solid"/>
+      <rect x="2" y="2" width="1" height="1" fill="#FFFFFF"/>
+    </g>
+    <g id="stripe-base">
+      <use href="#solid"/>
+      <rect x="1" y="1" width="3" height="3" fill="#FFFFFF"/>
+    </g>
+    <g id="horizontal">
+      <use href="#stripe-base"/>
+      <rect x="1" y="2" width="3" height="1"/>
+    </g>
+    <g id="vertical">
+      <use href="#stripe-base"/>
+      <rect x="2" y="1" width="1" height="3"/>
+    </g>
+    <g id="diagonal">
+      <use href="#stripe-base"/>
+      <path d="M1 1h1v1H1zM2 2h1v1H2zM3 3h1v1H3z"/>
+    </g>
+  </defs>
+  <!-- Fixed varied stripe angles, snapped to 0, 45, 90 and 135 degrees. -->
+  <g fill="#000000">
+    <use href="#horizontal" x="1" y="3"/>
+    <use href="#vertical" x="7" y="3"/>
+    <use href="#diagonal" x="13" y="3"/>
+    <use href="#solid" x="19" y="3"/>
+    <use href="#marked-solid" x="4" y="8"/>
+    <use href="#marked-solid" x="10" y="8"/>
+    <use href="#horizontal" x="16" y="8"/>
+    <use href="#solid" x="7" y="13"/>
+    <use href="#diagonal" transform="translate(18 13) scale(-1 1)"/>
+    <use href="#marked-solid" x="10" y="18"/>
+  </g>
+</svg>

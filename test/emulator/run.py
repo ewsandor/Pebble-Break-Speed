@@ -1,0 +1,480 @@
+#!/usr/bin/env python3
+"""Emulator sanity and comprehensive tests (DESIGN.md §14.1).
+
+Deterministic, standard library only, no AI tools. Drives the debug build on the SDK emulators
+with buttons, the wrist tap, permissions, settings messages and synthetic audio, and checks the
+app's debug log and screenshot colors. Emulator audio checks the software path only; it is not
+acoustic or accuracy evidence (DESIGN.md §14.2).
+
+  python3 test/emulator/run.py                         # sanity, every target platform
+  python3 test/emulator/run.py --tier comprehensive --platform emery
+  python3 test/emulator/run.py --no-build --keep       # reuse the build and the emulators
+  python3 test/emulator/run.py --release-smoke         # release build: launch and arm only
+
+The release build logs errors only, so its smoke test checks screenshots instead of the log.
+
+Screenshots and logs go to build/emulator-tests/<platform>/.
+"""
+import argparse
+import json
+import re
+import subprocess
+import sys
+import time
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pngread  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+PBW = ROOT / "build/break-speed-debug.pbw"
+AUDIO = ROOT / "build/host-tests/audio"
+SIZES = {"emery": (200, 228), "flint": (144, 168), "gabbro": (260, 260)}
+# Role colors as the emulator screenshots render them (display color correction included).
+PALETTE = {
+    "white": (255, 255, 255), "black": (0, 0, 0), "standby": (22, 99, 141),
+    "green": (94, 152, 96), "yellow": (255, 238, 171), "red": (227, 84, 98),
+    "blue": (0, 104, 202), "purple": (149, 86, 148), "orange": (230, 110, 107),
+    "maroon": (74, 22, 27),
+}
+DEFAULTS = {"UNITS": 0, "GOAL_EXC": 0, "GOAL_FAIR": 0, "GOAL_POOR": 0, "FLICK": 1, "REVIEW_S": 15}
+FATAL = re.compile(r"app fault|app crash|assert(?:ion)? failed|panic|Traceback", re.IGNORECASE)
+
+
+class Failure(Exception):
+    pass
+
+
+class Emulator:
+    def __init__(self, platform, out, keys, uuid):
+        self.platform, self.out, self.keys, self.uuid = platform, out, keys, uuid
+        self.log_path = out / "app.log"
+        self.commands = (out / "commands.log").open("w")
+        self.process = None
+        self.mark = 0
+        self.shots = 0
+
+    def args(self, action, *extra):
+        return ["pebble", action, "--emulator", self.platform, "--vnc", *map(str, extra)]
+
+    def run(self, action, *extra, timeout=120):
+        args = self.args(action, *extra)
+        self.commands.write(" ".join(args) + "\n")
+        self.commands.flush()
+        result = subprocess.run(args, cwd=ROOT, text=True, stdout=self.commands,
+                                stderr=subprocess.STDOUT, timeout=timeout)
+        if result.returncode:
+            raise Failure(f"{action} failed; see {self.out / 'commands.log'}")
+
+    def log(self):
+        return self.log_path.read_text(errors="replace")
+
+    def wait(self, pattern, timeout=20):
+        """Waits for a log line after the current mark and moves the mark past it."""
+        deadline = time.monotonic() + timeout
+        regex = re.compile(pattern)
+        while time.monotonic() < deadline:
+            text = self.log()
+            if FATAL.search(text):
+                raise Failure(f"app or emulator error, see {self.log_path}")
+            match = regex.search(text, self.mark)
+            if match:
+                self.mark = match.end()
+                return match
+            if self.process.poll() is not None:
+                raise Failure("log connection closed")
+            time.sleep(0.05)
+        raise Failure(f"timed out waiting for /{pattern}/")
+
+    def expect_quiet(self, pattern, seconds):
+        time.sleep(seconds)
+        if re.search(pattern, self.log()[self.mark:]):
+            raise Failure(f"unexpected /{pattern}/")
+
+    def sync(self):
+        self.mark = len(self.log())
+
+    def start(self, pbw):
+        self.log_file = self.log_path.open("w")
+        self.process = subprocess.Popen(self.args("install", pbw, "--logs"), cwd=ROOT,
+                                        stdout=self.log_file, stderr=subprocess.STDOUT,
+                                        start_new_session=True)
+        match = self.wait(r"table size=(\d) h=(\d) v=(\d)", timeout=180)
+        self.table = [int(v) for v in match.groups()]
+        self.wait(r"state Standby")
+
+    def stop(self):
+        if self.process and self.process.poll() is None:
+            self.process.terminate()
+            self.process.wait(timeout=10)
+
+    def button(self, name, *extra):
+        self.run("emu-button", "click", name, *extra)
+
+    def long_select(self):
+        self.button("select", "--duration", 1000)
+
+    def settings(self, **values):
+        args = [f"{self.keys[k]}={v}" for k, v in values.items()]
+        self.run("send-app-message", "--app-uuid", self.uuid, "--int", *args)
+        self.wait(r"settings units=")
+
+    def mic(self, wav):
+        self.run("emu-mic", "--file", wav, timeout=60)
+
+    def screenshot(self, name):
+        self.shots += 1
+        path = self.out / f"{self.shots:02d}-{name}.png"
+        self.run("screenshot", "--scale", 1, "--no-open", path)
+        return path
+
+    def color_at(self, path, x, y):
+        image = pngread.read(path)
+        pixel = image.pixel(x, y)
+        return min(PALETTE, key=lambda k: sum((a - b) ** 2 for a, b in zip(PALETTE[k], pixel)))
+
+    def check_ball(self, path, stripe, background="white"):
+        """Stripe color, and the white or solid background above it."""
+        w, h = SIZES[self.platform]
+        sh = h * 3 // 8
+        top = (h - sh) // 2
+        x = 20 if self.platform == "gabbro" else 3
+        if self.platform == "flint":
+            stripe = "black"
+            background = "white"
+        got = self.color_at(path, x, top + sh - 3)
+        if got != stripe:
+            raise Failure(f"{path.name}: stripe is {got}, expected {stripe}")
+        bx, by = (w // 2, 6) if self.platform == "gabbro" else (3, top // 2)
+        got = self.color_at(path, bx, by)
+        if got != background:
+            raise Failure(f"{path.name}: background is {got}, expected {background}")
+
+    def set_table(self, size, hpos, vpos):
+        """Moves the table setup to the target with the setup buttons, correcting from the
+        logged position after each press group, then waits for setup to close and save."""
+        target = [size, hpos, vpos]
+        if self.table == target:
+            return
+        buttons = (("up", 4), ("select", 9), ("down", 9))
+        opened = False
+        for _ in range(6):
+            current = self.table
+            pending = [(name, (t - c) % n) for (name, n), t, c in zip(buttons, target, current)]
+            pending = [(name, k) for name, k in pending if k]
+            if not pending:
+                break
+            name, k = pending[0]
+            if not opened:
+                # The first press opens setup; presses during the push animation are lost.
+                self.button(name)
+                opened = True
+            else:
+                self.button(name, "--repeat", k, "--interval", 300)
+            time.sleep(0.8)
+            matches = re.findall(r"setup size=(\d) h=(\d) v=(\d)", self.log()[self.mark:])
+            if matches:
+                self.table = [int(v) for v in matches[-1]]
+        if self.table != target:
+            raise Failure(f"table setup reached {self.table}, expected {target}")
+        self.wait(r"table saved", timeout=12)
+
+
+class Suite:
+    def __init__(self, emu, tier):
+        self.emu, self.tier = emu, tier
+        self.results = []
+
+    def case(self, name, tiers=("sanity", "comprehensive")):
+        def wrap(fn):
+            if self.tier in tiers:
+                started = time.monotonic()
+                try:
+                    fn()
+                    self.results.append((name, True, ""))
+                    status = "ok  "
+                except Failure as error:
+                    self.results.append((name, False, str(error)))
+                    status = f"FAIL {error}"
+                print(f"{self.emu.platform}: {status} {name} ({time.monotonic() - started:.0f} s)",
+                      flush=True)
+            return fn
+        return wrap
+
+    def listen(self):
+        """Arms from Standby and waits for Ready."""
+        e = self.emu
+        e.sync()
+        e.long_select()
+        e.wait(r"state Calibrating")
+        e.wait(r"state Ready", timeout=10)
+
+    def stop_listening(self):
+        e = self.emu
+        e.sync()
+        e.long_select()
+        e.wait(r"state Standby")
+
+    def play_break(self, wav, expected):
+        """Plays a break and returns the shown reading; retries once on an emulator "--"."""
+        e = self.emu
+        for attempt in range(2):
+            e.sync()
+            e.mic(wav)
+            match = e.wait(r"result (speed|--) (\d+)")
+            if match.group(1) == "speed":
+                shown = int(match.group(2))
+                if abs(shown - expected) > 1:
+                    raise Failure(f"{Path(wav).name} read {shown}, expected {expected}")
+                return shown
+            if attempt == 0:
+                # Emulator frame timing jitters more than hardware; see DESIGN.md §14.1.
+                print(f"{e.platform}: retrying {Path(wav).name} after an indeterminate result")
+                e.button("back")
+                e.wait(r"state Ready", timeout=10)
+        raise Failure(f"{Path(wav).name} was indeterminate twice")
+
+    def run(self):
+        e = self.emu
+        case = self.case
+
+        @case("launch shows Standby")
+        def _():
+            e.run("emu-permission", "WatchMicrophone", "--grant", "--uuid", e.uuid)
+            e.settings(**DEFAULTS)
+            e.set_table(1, 4, 0)
+            e.check_ball(e.screenshot("standby"), "standby")
+
+        @case("long Select arms: Calibrating then Ready")
+        def _():
+            self.listen()
+            time.sleep(4)  # let the Listening indicator shrink
+            e.check_ball(e.screenshot("ready"), "green")
+
+        @case("break, Keep: 25 mph, blue stripe (10 ball)")
+        def _():
+            self.play_break(AUDIO / "clean-8ft-25mph.wav", 25)
+            e.check_ball(e.screenshot("result-25"), "blue")
+            e.button("select")
+            e.wait(r"kept \d+ mm/s")
+            e.wait(r"state Ready", timeout=10)
+            e.check_ball(e.screenshot("ready-last"), "green")
+
+        @case("break, Miscue: 20 mph")
+        def _():
+            self.play_break(AUDIO / "noisy-8ft-20mph.wav", 20)
+            e.button("down")
+            e.wait(r"miscue")
+            e.wait(r"state Ready", timeout=10)
+
+        @case("too fast and too slow are ignored")
+        def _():
+            e.sync()
+            e.mic(AUDIO / "too-fast-8ft-50mph.wav")
+            e.mic(AUDIO / "too-slow-8ft-3mph.wav")
+            e.expect_quiet(r"result ", 1)
+
+        @case("auto-keep after 1 s")
+        def _():
+            e.settings(REVIEW_S=1)
+            self.play_break(AUDIO / "hum-8ft-25mph.wav", 25)
+            e.wait(r"auto keep", timeout=4)
+            e.wait(r"state Ready", timeout=10)
+            e.settings(REVIEW_S=15)
+
+        @case("table setup opens, applies, returns after 5 s")
+        def _():
+            e.sync()
+            e.button("up")
+            e.wait(r"setup size=2 h=4 v=0")
+            e.screenshot("table")
+            e.wait(r"table saved", timeout=12)
+            e.wait(r"state Ready", timeout=10)
+            e.table = [2, 4, 0]
+            e.set_table(1, 4, 0)
+            e.wait(r"state Ready", timeout=10)
+
+        @case("wrist flick stops and starts listening")
+        def _():
+            e.sync()
+            e.run("emu-tap", "--direction", "x+")
+            e.wait(r"state Standby")
+            e.run("emu-tap", "--direction", "x+")
+            e.wait(r"state Ready", timeout=10)
+
+        @case("permission revoked while listening shows the error")
+        def _():
+            e.sync()
+            e.run("emu-permission", "WatchMicrophone", "--deny", "--uuid", e.uuid)
+            e.wait(r"capture stopped, reason 2")
+            e.wait(r"state Error")
+            e.check_ball(e.screenshot("error-revoked"), "red")
+
+        @case("permission denied at start shows the error; granting recovers")
+        def _():
+            e.sync()
+            e.long_select()
+            e.wait(r"microphone start failed: 6")  # still in Error, so no state change
+            e.run("emu-permission", "WatchMicrophone", "--grant", "--uuid", e.uuid)
+            self.listen()
+
+        @case("Back on a result keeps it", tiers=("comprehensive",))
+        def _():
+            self.play_break(AUDIO / "clipped-8ft-30mph.wav", 30)
+            e.button("back")
+            e.wait(r"kept \d+ mm/s")
+            e.wait(r"state Ready", timeout=10)
+
+        @case("goals: Average keeps the ball color, Excellent is green", tiers=("comprehensive",))
+        def _():
+            e.settings(GOAL_EXC=25, GOAL_FAIR=18, GOAL_POOR=12)
+            self.play_break(AUDIO / "noisy-8ft-20mph.wav", 20)
+            # 20 is the 5 ball: a solid orange screen with the Average label.
+            e.check_ball(e.screenshot("result-average-solid"), "orange", background="orange")
+            e.button("select")
+            e.wait(r"state Ready", timeout=10)
+            self.play_break(AUDIO / "clean-8ft-25mph.wav", 25)
+            e.check_ball(e.screenshot("result-excellent"), "green")
+            e.button("select")
+            e.wait(r"state Ready", timeout=10)
+            e.settings(GOAL_EXC=0, GOAL_FAIR=0, GOAL_POOR=0)
+
+        @case("km/h", tiers=("comprehensive",))
+        def _():
+            e.settings(UNITS=1)
+            self.play_break(AUDIO / "clean-8ft-25mph.wav", 40)
+            e.screenshot("result-kmh")
+            e.button("select")
+            e.wait(r"state Ready", timeout=10)
+            e.settings(UNITS=0)
+
+        @case("every table size, corners and default", tiers=("comprehensive",))
+        def _():
+            for size in range(4):
+                for hpos, vpos, mph in ((4, 0, 22), (0, 8, 30), (7, 3, 15)):
+                    wav = subprocess.run(
+                        [sys.executable, str(ROOT / "test/audio/generate.py"), "--out",
+                         str(AUDIO / "single"), "--single", str(size), str(hpos), str(vpos),
+                         str(mph)], check=True, text=True, capture_output=True).stdout.strip()
+                    e.set_table(size, hpos, vpos)
+                    e.wait(r"state Ready", timeout=10)
+                    self.play_break(wav, mph)
+                    e.button("down")
+                    e.wait(r"state Ready", timeout=10)
+            e.set_table(1, 4, 0)
+            e.wait(r"state Ready", timeout=10)
+
+        @case("focus loss returns to Standby and re-arms", tiers=("comprehensive",))
+        def _():
+            e.sync()
+            script = ("from libpebble2.services.notifications import Notifications\n"
+                      "Notifications(pebble).send_notification('Test', 'Focus loss')\n")
+            result = subprocess.run(e.args("repl"), input=script, cwd=ROOT, text=True,
+                                    capture_output=True, timeout=60)
+            e.commands.write(result.stdout + result.stderr)
+            e.wait(r"state Standby")
+            e.wait(r"focus 0")
+            e.button("back")  # dismiss the notification
+            e.wait(r"focus 1", timeout=15)
+            e.wait(r"state Ready", timeout=10)
+
+        @case("flick off: tap ignored, Hold Select hint", tiers=("comprehensive",))
+        def _():
+            self.stop_listening()
+            e.settings(FLICK=0)
+            e.run("emu-tap", "--direction", "x+")
+            e.expect_quiet(r"state Calibrating", 2)
+            e.screenshot("standby-hold")
+            e.settings(FLICK=1)
+
+        @case("Back exits", tiers=("sanity", "comprehensive"))
+        def _():
+            e.sync()
+            e.button("back")
+            e.wait(r"Heap Usage for App", timeout=10)
+
+        return self.results
+
+
+def release_smoke(platform, out):
+    """Installs the release build and checks Standby, then Ready, by screenshot colors."""
+    pbw = ROOT / "build/pebble-break-speed.pbw"
+    with zipfile.ZipFile(pbw) as archive:
+        info = json.loads(archive.read("appinfo.json"))
+    emu = Emulator(platform, out, info["appKeys"], info["uuid"])
+    emu.run("install", pbw, timeout=180)
+    emu.run("emu-permission", "WatchMicrophone", "--grant", "--uuid", emu.uuid)
+    time.sleep(2)
+    emu.check_ball(emu.screenshot("release-standby"), "standby")
+    emu.long_select()
+    time.sleep(5)
+    emu.check_ball(emu.screenshot("release-ready"), "green")
+    emu.long_select()
+    emu.button("back")
+    print(f"{platform}: ok   release smoke")
+
+
+def build(skip):
+    if not skip:
+        result = subprocess.run(["pebble", "build", "--", "--mode=debug"], cwd=ROOT, text=True,
+                                capture_output=True)
+        if result.returncode:
+            sys.exit(result.stdout + result.stderr)
+    subprocess.run(["make", "-C", "test/host", "fixtures"], cwd=ROOT, check=True,
+                   stdout=subprocess.DEVNULL)
+    with zipfile.ZipFile(PBW) as pbw:
+        info = json.loads(pbw.read("appinfo.json"))
+    return info["appKeys"], info["uuid"]
+
+
+def main():
+    project = json.loads((ROOT / "package.json").read_text())
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--platform", action="append", choices=sorted(SIZES))
+    parser.add_argument("--tier", choices=("sanity", "comprehensive"), default="sanity")
+    parser.add_argument("--no-build", action="store_true", help="reuse build/ as it is")
+    parser.add_argument("--keep", action="store_true", help="leave the emulators running")
+    parser.add_argument("--release-smoke", action="store_true",
+                        help="smoke-test build/pebble-break-speed.pbw instead of the debug suite")
+    parser.add_argument("--out", type=Path, default=ROOT / "build/emulator-tests")
+    args = parser.parse_args()
+    platforms = args.platform or project["pebble"]["targetPlatforms"]
+    if args.release_smoke:
+        if not args.no_build:
+            subprocess.run(["pebble", "build"], cwd=ROOT, check=True, capture_output=True)
+        failures = 0
+        for platform in platforms:
+            out = args.out / platform
+            out.mkdir(parents=True, exist_ok=True)
+            try:
+                release_smoke(platform, out)
+            except Failure as error:
+                print(f"{platform}: FAIL release smoke: {error}")
+                failures += 1
+        return 1 if failures else 0
+    keys, uuid = build(args.no_build)
+
+    failures = 0
+    for platform in platforms:
+        out = args.out / platform
+        out.mkdir(parents=True, exist_ok=True)
+        emu = Emulator(platform, out, keys, uuid)
+        try:
+            emu.start(PBW)
+            results = Suite(emu, args.tier).run()
+            failures += sum(1 for _, ok, _ in results if not ok)
+        except Failure as error:
+            print(f"{platform}: FAIL {error}")
+            failures += 1
+        finally:
+            emu.stop()
+            if not args.keep:
+                subprocess.run(["pebble", "kill"], cwd=ROOT, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+    print(f"{'PASS' if not failures else 'FAIL'}: {failures} failure(s); output in {args.out}")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

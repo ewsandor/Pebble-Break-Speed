@@ -7,7 +7,7 @@ import os.path
 
 top = '.'
 out = 'build'
-# Debug builds use their own UUID so they install beside the release app (DESIGN.md §15.4).
+# Debug builds use their own UUID so they install beside the release app (DESIGN.md §14.4).
 DEBUG_UUID = 'ca45738d-d925-4a21-926a-4f23dd10ba4d'
 
 

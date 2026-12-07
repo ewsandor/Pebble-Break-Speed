@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+  <title>Break Speed app icon: legal 8-ball rack, apex down, on green felt</title>
+  <defs>
+    <clipPath id="ball-clip"><circle r="9.5"/></clipPath>
+  </defs>
+  <rect width="144" height="144" fill="#00AA55"/>
+  <!-- Scale the frame's outer edge from 112 to 120 units wide (12-unit side margins) and set it
+       optically low, with empty space above and below in the menu icon's 3:2 ratio. -->
+  <g transform="translate(-5.142857 2) scale(1.071429)">
+  <!-- Offset the triangle of ball centers by the ball radius plus half the frame stroke. -->
+  <path d="M32 21 H112 A13 13 0 0 1 123.258330 40.5
+           L83.258330 109.782032 A13 13 0 0 1 60.741670 109.782032
+           L20.741670 40.5 A13 13 0 0 1 32 21 Z"
+        fill="none" stroke="#AA5500" stroke-width="6"/>
+  <!-- Balls are 20 units across including the outline; rows step by 10 times sqrt(3). -->
+  <g id="ball-9" transform="translate(32 34)">
+    <circle r="9.5" fill="#FFFFFF"/>
+    <rect x="-10" y="-5" width="20" height="10" fill="#FFFF00"
+          clip-path="url(#ball-clip)" transform="rotate(108.434949)"/>
+    <circle r="9.5" fill="none" stroke="#000000"/>
+    <circle r="3.5" fill="#FFFFFF"/>
+  </g>
+  <g id="ball-7" transform="translate(52 34)">
+    <circle r="9.5" fill="#550000" stroke="#000000"/>
+    <circle r="3.5" fill="#FFFFFF"/>
+  </g>
+  <g id="ball-12" transform="translate(72 34)">
+    <circle r="9.5" fill="#FFFFFF"/>
+    <rect x="-10" y="-5" width="20" height="10" fill="#AA00AA"
+          clip-path="url(#ball-clip)" transform="rotate(18.434949)"/>
+    <circle r="9.5" fill="none" stroke="#000000"/>
+    <circle r="3.5" fill="#FFFFFF"/>
+  </g>
+  <g id="ball-15" transform="translate(92 34)">
+    <circle r="9.5" fill="#FFFFFF"/>
+    <rect x="-10" y="-5" width="20" height="10" fill="#550000"
+          clip-path="url(#ball-clip)" transform="rotate(45)"/>
+    <circle r="9.5" fill="none" stroke="#000000"/>
+  </g>
+  <g id="ball-2" transform="translate(112 34)">
+    <circle r="9.5" fill="#0055FF" stroke="#000000"/>
+    <circle r="3.5" fill="#FFFFFF"/>
+  </g>
+  <g id="ball-6" transform="translate(42 51.320508)">
+    <circle r="9.5" fill="#005500" stroke="#000000"/>
+  </g>
+  <g id="ball-14" transform="translate(62 51.320508)">
+    <circle r="9.5" fill="#FFFFFF"/>
+    <rect x="-10" y="-5" width="20" height="10" fill="#005500"
+          clip-path="url(#ball-clip)" transform="rotate(90)"/>
+    <circle r="9.5" fill="none" stroke="#000000"/>
+    <circle r="3.5" fill="#FFFFFF"/>
+  </g>
+  <g id="ball-3" transform="translate(82 51.320508)">
+    <circle r="9.5" fill="#FF0000" stroke="#000000"/>
+    <circle r="3.5" fill="#FFFFFF"/>
+  </g>
+  <g id="ball-10" transform="translate(102 51.320508)">
+    <circle r="9.5" fill="#FFFFFF"/>
+    <rect x="-10" y="-5" width="20" height="10" fill="#0055FF" clip-path="url(#ball-clip)"/>
+    <circle r="9.5" fill="none" stroke="#000000"/>
+    <circle r="3.5" fill="#FFFFFF"/>
+  </g>
+  <g id="ball-13" transform="translate(52 68.641016)">
+    <circle r="9.5" fill="#FFFFFF"/>
+    <rect x="-10" y="-5" width="20" height="10" fill="#FF5500"
+          clip-path="url(#ball-clip)" transform="rotate(26.565051)"/>
+    <circle r="9.5" fill="none" stroke="#000000"/>
+    <circle r="3.5" fill="#FFFFFF"/>
+  </g>
+  <g id="ball-8" transform="translate(72 68.641016)">
+    <circle r="9.5" fill="#000000" stroke="#000000"/>
+    <circle r="3.5" fill="#FFFFFF"/>
+  </g>
+  <g id="ball-4" transform="translate(92 68.641016)">
+    <circle r="9.5" fill="#AA00AA" stroke="#000000"/>
+  </g>
+  <g id="ball-5" transform="translate(62 85.961524)">
+    <circle r="9.5" fill="#FF5500" stroke="#000000"/>
+  </g>
+  <g id="ball-11" transform="translate(82 85.961524)">
+    <circle r="9.5" fill="#FFFFFF"/>
+    <rect x="-10" y="-5" width="20" height="10" fill="#FF0000"
+          clip-path="url(#ball-clip)" transform="rotate(161.565051)"/>
+    <circle r="9.5" fill="none" stroke="#000000"/>
+    <circle r="3.5" fill="#FFFFFF"/>
+  </g>
+  <g id="ball-1" transform="translate(72 103.282032)">
+    <circle r="9.5" fill="#FFFF00" stroke="#000000"/>
+    <circle r="3.5" fill="#FFFFFF"/>
+  </g>
+  </g>
+</svg>

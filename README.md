@@ -5,9 +5,9 @@ watch microphone times the interval between the cue striking the cue ball and th
 striking the rack. The app combines that interval with the table size and cue ball position
 you choose to show the speed in MPH or km/h.
 
-> **Status: designed, not yet implemented** ([DESIGN.md](DESIGN.md)). Break Speed is a training
-> aid, not a measuring instrument; no accuracy figure is published until it has been verified on
-> real tables.
+> **Status: implemented and emulator-tested; detection is not yet tuned on real tables**
+> ([DESIGN.md](DESIGN.md)). Break Speed is a training aid, not a measuring instrument; no
+> accuracy figure is published until it has been verified on real tables.
 
 ## Supported watches
 
@@ -28,7 +28,7 @@ microphone interface the app needs. Firmware 4.44.3 or later is required.
 
 More screens for every platform are in [DESIGN.md §7.9](DESIGN.md#79-mockups).
 
-## Setup (planned)
+## Setup
 
 1. Install Break Speed from the Pebble app store.
 2. In the Pebble mobile app, open Break Speed's page and **allow the microphone**. An
@@ -36,7 +36,7 @@ More screens for every platform are in [DESIGN.md §7.9](DESIGN.md#79-mockups).
 3. Optionally open the app's settings to choose units, speed goals, the wrist flick and the
    auto-keep time.
 
-## Use (planned)
+## Use
 
 | Button | Ready / Standby screen | Break result | Table setup |
 |---|---|---|---|
@@ -71,8 +71,21 @@ pebble build -- --mode=debug     # debug, separate app ID: build/break-speed-deb
 pebble install --emulator emery
 ```
 
-No test suite exists yet; the planned tests are described in
-[DESIGN.md §14](DESIGN.md#14-verification-infrastructure-and-release).
+Tests ([DESIGN.md §14.1](DESIGN.md#141-tests-inf-3)) need gcc, Python 3 and Node.js; the
+emulator suites also need the Pebble SDK, and the Clay page check needs Chromium or Chrome.
+
+```sh
+npm ci                                  # Clay, for the settings page
+make -C test/host                       # core unit tests
+make -C test/host corpus                # audio regression on synthetic breaks
+node test/pkjs/settings.test.js         # phone-side settings
+python3 test/pkjs/clay_selftest.py      # settings page behavior
+python3 test/emulator/run.py            # emulator sanity on emery, flint and gabbro
+python3 test/emulator/run.py --tier comprehensive
+python3 test/emulator/store_screenshots.py
+```
+
+Icons are generated from `resources/source/` with `tools/build_artwork.sh` (Inkscape).
 
 ## License
 
