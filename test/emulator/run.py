@@ -96,11 +96,13 @@ class Emulator:
         self.mark = len(self.log())
 
     def start(self, pbw):
-        self.log_file = self.log_path.open("w")
+        relaunch = self.process is not None
+        self.mark = len(self.log()) if relaunch else 0
+        self.log_file = self.log_path.open("a" if relaunch else "w")
         self.process = subprocess.Popen(self.args("install", pbw, "--logs"), cwd=ROOT,
                                         stdout=self.log_file, stderr=subprocess.STDOUT,
                                         start_new_session=True)
-        match = self.wait(r"table size=(\d) h=(\d) v=(\d)", timeout=180)
+        match = self.wait(r"table size=(\d+) h=(\d+) v=(\d+)", timeout=180)
         self.table = [int(v) for v in match.groups()]
         self.wait(r"state Standby")
 
@@ -108,12 +110,11 @@ class Emulator:
         if self.process and self.process.poll() is None:
             self.process.terminate()
             self.process.wait(timeout=10)
+        if hasattr(self, "log_file"):
+            self.log_file.close()
 
     def button(self, name, *extra):
         self.run("emu-button", "click", name, *extra)
-
-    def long_select(self):
-        self.button("select", "--duration", 1000)
 
     def settings(self, **values):
         args = [f"{self.keys[k]}={v}" for k, v in values.items()]
@@ -123,10 +124,10 @@ class Emulator:
     def mic(self, wav):
         self.run("emu-mic", "--file", wav, timeout=60)
 
-    def screenshot(self, name):
+    def screenshot(self, name, scale=1):
         self.shots += 1
         path = self.out / f"{self.shots:02d}-{name}.png"
-        self.run("screenshot", "--scale", 1, "--no-open", path)
+        self.run("screenshot", "--scale", scale, "--no-open", path)
         return path
 
     def color_at(self, path, x, y):
@@ -157,7 +158,7 @@ class Emulator:
         target = [size, hpos, vpos]
         if self.table == target:
             return
-        buttons = (("up", 4), ("select", 9), ("down", 9))
+        buttons = (("up", 4), ("select", 17), ("down", 9))
         opened = False
         for _ in range(6):
             current = self.table
@@ -168,17 +169,59 @@ class Emulator:
             name, k = pending[0]
             if not opened:
                 # The first press opens setup; presses during the push animation are lost.
-                self.button(name)
+                self.button("down")
                 opened = True
             else:
                 self.button(name, "--repeat", k, "--interval", 300)
             time.sleep(0.8)
-            matches = re.findall(r"setup size=(\d) h=(\d) v=(\d)", self.log()[self.mark:])
+            matches = re.findall(r"setup size=(\d+) h=(\d+) v=(\d+)", self.log()[self.mark:])
             if matches:
                 self.table = [int(v) for v in matches[-1]]
         if self.table != target:
             raise Failure(f"table setup reached {self.table}, expected {target}")
-        self.wait(r"table saved", timeout=12)
+        self.button("back")
+        time.sleep(0.8)
+
+    def check_head_rail(self, path, hpos):
+        """The cue ball touches the head cushion; reversed arrows sit beside that ball."""
+        image = pngread.read(path)
+        w, h = SIZES[self.platform]
+        scale = image.width // w
+        ox, oy, ow, oh = ((w - 146) // 2, (h - 206) // 2, 146, 206) if self.platform == "gabbro" \
+            else (0, 0, w, h)
+        rail, radius = (9, 3) if self.platform == "flint" else (12, 4)
+        left, right, bottom = ox + rail, ox + ow - rail - 1, oy + oh - rail - 1
+        x0, x1 = left + 3 + radius, right - 3 - radius
+        x, y = x0 + (x1 - x0) * hpos // 16, bottom - radius
+        pixel = lambda px, py: image.pixel(px * scale, py * scale)
+        if pixel(x, y) != PALETTE["white"] or pixel(x, bottom) != PALETTE["black"]:
+            raise Failure("cue ball does not touch the head cushion")
+        offset = radius + 9
+        hx = max(4, x - offset)
+        hy = y
+        vy = y - offset
+        ink = PALETTE["black" if self.platform == "flint" else "white"]
+        if pixel(hx - 3, hy) != ink or pixel(x, vy - 3) != ink:
+            raise Failure("reversed direction arrows are not anchored to the cue ball")
+
+    def check_arrow_flip(self, forward, reverse):
+        """Check arrow tips on opposite sides without moving the default cue ball."""
+        before, after = pngread.read(forward), pngread.read(reverse)
+        w, h = SIZES[self.platform]
+        ox, oy, ow, oh = ((w - 146) // 2, (h - 206) // 2, 146, 206) if self.platform == "gabbro" \
+            else (0, 0, w, h)
+        rail, radius = (9, 3) if self.platform == "flint" else (12, 4)
+        left, right = ox + rail, ox + ow - rail - 1
+        x = (left + 3 + radius + right - 3 - radius) // 2
+        y = oy + rail + (oh - 2 * rail) * 3 // 4
+        offset = radius + 9
+        ink = PALETTE["black" if self.platform == "flint" else "white"]
+        for px, py in ((x + offset, y - 2), (x, y + offset + 3)):
+            if before.pixel(px, py) != ink or after.pixel(px, py) == ink:
+                raise Failure("forward arrow did not move away from its original side")
+        for px, py in ((x - offset, y - 2), (x, y - offset - 3)):
+            if after.pixel(px, py) != ink or before.pixel(px, py) == ink:
+                raise Failure("reverse arrow did not move to its direction's side")
 
 
 class Suite:
@@ -206,14 +249,14 @@ class Suite:
         """Arms from Standby and waits for Ready."""
         e = self.emu
         e.sync()
-        e.long_select()
+        e.button("select")
         e.wait(r"state Calibrating")
         e.wait(r"state Ready", timeout=10)
 
     def stop_listening(self):
         e = self.emu
         e.sync()
-        e.long_select()
+        e.button("select")
         e.wait(r"state Standby")
 
     def play_break(self, wav, expected):
@@ -232,7 +275,8 @@ class Suite:
                 # Emulator frame timing jitters more than hardware; see DESIGN.md §14.1.
                 print(f"{e.platform}: retrying {Path(wav).name} after an indeterminate result")
                 e.button("back")
-                e.wait(r"state Ready", timeout=10)
+                e.wait(r"review closed standby", timeout=10)
+                self.listen()
         raise Failure(f"{Path(wav).name} was indeterminate twice")
 
     def run(self):
@@ -243,10 +287,13 @@ class Suite:
         def _():
             e.run("emu-permission", "WatchMicrophone", "--grant", "--uuid", e.uuid)
             e.settings(**DEFAULTS)
-            e.set_table(1, 4, 0)
+            e.set_table(1, 8, 0)
+            e.sync()
+            e.button("up")
+            e.expect_quiet(r"setup opened", 1)
             e.check_ball(e.screenshot("standby"), "standby")
 
-        @case("long Select arms: Calibrating then Ready")
+        @case("short Select arms: Calibrating then Ready")
         def _():
             self.listen()
             time.sleep(4)  # let the Listening indicator shrink
@@ -258,14 +305,48 @@ class Suite:
             e.check_ball(e.screenshot("result-25"), "blue")
             e.button("select")
             e.wait(r"kept \d+ mm/s")
-            e.wait(r"state Ready", timeout=10)
-            e.check_ball(e.screenshot("ready-last"), "green")
+            e.wait(r"review closed standby", timeout=10)
+            e.expect_quiet(r"state Calibrating", 1)
+            e.check_ball(e.screenshot("standby-last"), "standby")
+            self.listen()
 
         @case("break, Miscue: 20 mph")
         def _():
             self.play_break(AUDIO / "noisy-8ft-20mph.wav", 20)
             e.button("down")
             e.wait(r"miscue")
+            e.wait(r"review closed standby", timeout=10)
+            self.listen()
+
+        @case("Discard changes neither kept breaks nor miscues")
+        def _():
+            self.play_break(AUDIO / "clean-8ft-25mph.wav", 25)
+            before = pngread.read(e.screenshot("before-discard"))
+            e.sync()
+            e.button("back")
+            e.wait(r"discarded")
+            e.wait(r"review closed standby")
+            e.expect_quiet(r"kept \d+ mm/s|miscue|state Calibrating", 1)
+            e.check_ball(e.screenshot("discard-standby"), "standby")
+            self.listen()
+            self.play_break(AUDIO / "clean-8ft-25mph.wav", 25)
+            after = pngread.read(e.screenshot("after-discard"))
+            w, h = SIZES[e.platform]
+            # Both result screens must have identical statistics and session counts.
+            for y0, y1 in ((h // 8, h // 3), (h * 2 // 3, h)):
+                if any(before.pixel(x, y) != after.pixel(x, y)
+                       for y in range(y0, y1) for x in range(w)):
+                    raise Failure("Discard changed result statistics/counts")
+            e.button("back")
+            e.wait(r"review closed standby")
+            self.listen()
+
+        @case("result wrist flick keeps and re-arms")
+        def _():
+            self.play_break(AUDIO / "clean-8ft-25mph.wav", 25)
+            e.run("emu-tap", "--direction", "x+")
+            e.wait(r"kept \d+ mm/s")
+            e.wait(r"review closed rearm")
             e.wait(r"state Ready", timeout=10)
 
         @case("too fast and too slow are ignored")
@@ -280,20 +361,92 @@ class Suite:
             e.settings(REVIEW_S=1)
             self.play_break(AUDIO / "hum-8ft-25mph.wav", 25)
             e.wait(r"auto keep", timeout=4)
-            e.wait(r"state Ready", timeout=10)
+            e.wait(r"review closed standby", timeout=10)
             e.settings(REVIEW_S=15)
+            self.listen()
 
-        @case("table setup opens, applies, returns after 5 s")
+        @case("setup opens unchanged; holds reverse direction and previous size")
         def _():
             e.sync()
+            e.button("down")
+            e.wait(r"setup opened size=1 h=8 v=0")
+            e.expect_quiet(r"setup size=", 0.8)
+            e.button("up", "--duration", 1000)
+            e.wait(r"setup size=0 h=8 v=0")
             e.button("up")
-            e.wait(r"setup size=2 h=4 v=0")
-            e.screenshot("table")
-            e.wait(r"table saved", timeout=12)
+            e.wait(r"setup size=1 h=8 v=0")
+            e.button("select", "--duration", 1000)
+            e.wait(r"setup horizontal direction=-1")
+            e.expect_quiet(r"setup size=", 0.3)
+            e.button("select")
+            e.wait(r"setup size=1 h=7 v=0")
+            e.button("down", "--duration", 1000)
+            e.wait(r"setup vertical direction=-1")
+            e.button("down")
+            e.wait(r"setup size=1 h=7 v=8")
+            e.check_head_rail(e.screenshot("table", scale=6), 7)
             e.wait(r"state Ready", timeout=10)
-            e.table = [2, 4, 0]
-            e.set_table(1, 4, 0)
+            e.button("down")
+            e.wait(r"setup opened size=1 h=7 v=8")
+            time.sleep(0.8)
+            e.button("select")
+            e.wait(r"setup size=1 h=6 v=8")
+            e.button("down")
+            e.wait(r"setup size=1 h=6 v=7")
+            e.button("select", "--duration", 1000)
+            e.wait(r"setup horizontal direction=1")
+            e.button("down", "--duration", 1000)
+            e.wait(r"setup vertical direction=1")
+            e.button("back")
             e.wait(r"state Ready", timeout=10)
+            e.table = [1, 6, 7]
+            e.set_table(1, 8, 0)
+            e.wait(r"state Ready", timeout=10)
+
+        @case("direction arrows swap sides without moving the cue ball")
+        def _():
+            e.sync()
+            e.button("down")
+            e.wait(r"setup opened size=1 h=8 v=0")
+            forward = e.screenshot("table-forward")
+            e.wait(r"state Ready", timeout=10)
+            e.button("down")
+            e.wait(r"setup opened size=1 h=8 v=0")
+            time.sleep(0.6)
+            e.button("select", "--duration", 1000)
+            e.wait(r"setup horizontal direction=-1")
+            e.button("down", "--duration", 1000)
+            e.wait(r"setup vertical direction=-1")
+            reverse = e.screenshot("table-reverse")
+            e.check_arrow_flip(forward, reverse)
+            e.expect_quiet(r"setup size=", 0.1)
+            e.wait(r"state Ready", timeout=10)
+            e.button("down")
+            e.wait(r"setup opened size=1 h=8 v=0")
+            time.sleep(0.6)
+            e.button("select", "--duration", 1000)
+            e.wait(r"setup horizontal direction=1")
+            e.button("down", "--duration", 1000)
+            e.wait(r"setup vertical direction=1")
+            e.button("back")
+            e.wait(r"state Ready", timeout=10)
+
+        @case("setup persists when exiting while setup is open")
+        def _():
+            self.stop_listening()
+            e.sync()
+            e.button("down")
+            e.wait(r"setup opened size=1 h=8 v=0")
+            time.sleep(0.8)
+            e.button("select")
+            e.wait(r"table saved size=1 h=9 v=0")
+            # Reinstall terminates the launch without closing setup via Back or idle.
+            e.stop()
+            e.start(PBW)
+            if e.table != [1, 9, 0]:
+                raise Failure(f"setup not retained: {e.table}")
+            e.set_table(1, 8, 0)
+            self.listen()
 
         @case("wrist flick stops and starts listening")
         def _():
@@ -314,17 +467,22 @@ class Suite:
         @case("permission denied at start shows the error; granting recovers")
         def _():
             e.sync()
-            e.long_select()
+            e.button("select")
             e.wait(r"microphone start failed: 6")  # still in Error, so no state change
             e.run("emu-permission", "WatchMicrophone", "--grant", "--uuid", e.uuid)
             self.listen()
 
-        @case("Back on a result keeps it", tiers=("comprehensive",))
+        @case("Back in Error exits", tiers=("sanity", "comprehensive"))
         def _():
-            self.play_break(AUDIO / "clipped-8ft-30mph.wav", 30)
+            e.sync()
+            e.run("emu-permission", "WatchMicrophone", "--deny", "--uuid", e.uuid)
+            e.wait(r"state Error")
             e.button("back")
-            e.wait(r"kept \d+ mm/s")
-            e.wait(r"state Ready", timeout=10)
+            e.wait(r"Heap Usage for App", timeout=10)
+            e.stop()
+            e.start(PBW)
+            e.run("emu-permission", "WatchMicrophone", "--grant", "--uuid", e.uuid)
+            self.listen()
 
         @case("goals: Average keeps the ball color, Excellent is green", tiers=("comprehensive",))
         def _():
@@ -333,11 +491,13 @@ class Suite:
             # 20 is the 5 ball: a solid orange screen with the Average label.
             e.check_ball(e.screenshot("result-average-solid"), "orange", background="orange")
             e.button("select")
-            e.wait(r"state Ready", timeout=10)
+            e.wait(r"review closed standby", timeout=10)
+            self.listen()
             self.play_break(AUDIO / "clean-8ft-25mph.wav", 25)
             e.check_ball(e.screenshot("result-excellent"), "green")
             e.button("select")
-            e.wait(r"state Ready", timeout=10)
+            e.wait(r"review closed standby", timeout=10)
+            self.listen()
             e.settings(GOAL_EXC=0, GOAL_FAIR=0, GOAL_POOR=0)
 
         @case("km/h", tiers=("comprehensive",))
@@ -346,24 +506,26 @@ class Suite:
             self.play_break(AUDIO / "clean-8ft-25mph.wav", 40)
             e.screenshot("result-kmh")
             e.button("select")
-            e.wait(r"state Ready", timeout=10)
+            e.wait(r"review closed standby", timeout=10)
+            self.listen()
             e.settings(UNITS=0)
 
         @case("every table size, corners and default", tiers=("comprehensive",))
         def _():
+            self.stop_listening()
             for size in range(4):
-                for hpos, vpos, mph in ((4, 0, 22), (0, 8, 30), (7, 3, 15)):
+                for hpos, vpos, mph in ((8, 0, 22), (0, 8, 30), (15, 3, 15)):
                     wav = subprocess.run(
                         [sys.executable, str(ROOT / "test/audio/generate.py"), "--out",
                          str(AUDIO / "single"), "--single", str(size), str(hpos), str(vpos),
                          str(mph)], check=True, text=True, capture_output=True).stdout.strip()
                     e.set_table(size, hpos, vpos)
-                    e.wait(r"state Ready", timeout=10)
+                    self.listen()
                     self.play_break(wav, mph)
                     e.button("down")
-                    e.wait(r"state Ready", timeout=10)
-            e.set_table(1, 4, 0)
-            e.wait(r"state Ready", timeout=10)
+                    e.wait(r"review closed standby", timeout=10)
+            e.set_table(1, 8, 0)
+            self.listen()
 
         @case("focus loss returns to Standby and re-arms", tiers=("comprehensive",))
         def _():
@@ -379,18 +541,31 @@ class Suite:
             e.wait(r"focus 1", timeout=15)
             e.wait(r"state Ready", timeout=10)
 
-        @case("flick off: tap ignored, Hold Select hint", tiers=("comprehensive",))
+        @case("flick off: tap ignored and redundant instruction hidden", tiers=("comprehensive",))
         def _():
             self.stop_listening()
             e.settings(FLICK=0)
             e.run("emu-tap", "--direction", "x+")
             e.expect_quiet(r"state Calibrating", 2)
-            e.screenshot("standby-hold")
+            image = pngread.read(e.screenshot("standby-no-flick"))
+            w, h = SIZES[e.platform]
+            bottom_cy = (h - h * 3 // 8) // 2 + h * 3 // 8 + 52 if e.platform == "gabbro" \
+                else h - (15 if e.platform == "flint" else 19)
+            if any(image.pixel(x, y) != PALETTE["white"]
+                   for y in range(bottom_cy - 5, bottom_cy + 6)
+                   for x in range(w // 4, w * 3 // 4)):
+                raise Failure("Standby instruction is visible with flick disabled")
             e.settings(FLICK=1)
 
-        @case("Back exits", tiers=("sanity", "comprehensive"))
+        @case("Back in Ready stops listening; Back in Standby exits")
         def _():
+            if self.tier == "comprehensive":
+                self.listen()
             e.sync()
+            e.button("back")
+            e.wait(r"state Standby")
+            e.expect_quiet(r"Heap Usage for App|state Calibrating", 1)
+            e.check_ball(e.screenshot("back-standby"), "standby")
             e.button("back")
             e.wait(r"Heap Usage for App", timeout=10)
 
@@ -407,10 +582,10 @@ def release_smoke(platform, out):
     emu.run("emu-permission", "WatchMicrophone", "--grant", "--uuid", emu.uuid)
     time.sleep(2)
     emu.check_ball(emu.screenshot("release-standby"), "standby")
-    emu.long_select()
+    emu.button("select")
     time.sleep(5)
     emu.check_ball(emu.screenshot("release-ready"), "green")
-    emu.long_select()
+    emu.button("select")
     emu.button("back")
     print(f"{platform}: ok   release smoke")
 

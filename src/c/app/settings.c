@@ -6,7 +6,8 @@
 
 #define PERSIST_VERSION 1
 #define PERSIST_SETTINGS 2
-#define PERSIST_TABLE 3
+#define PERSIST_TABLE_LEGACY 3
+#define PERSIST_TABLE 4
 #define SCHEMA_VERSION 1
 #define GOAL_MAX 60
 
@@ -60,8 +61,26 @@ static void prv_load(void) {
       prv_sanitize(&s_settings);
     }
     if (persist_exists(PERSIST_TABLE)) {
-      persist_read_data(PERSIST_TABLE, &s_table, sizeof(s_table));
-      geo_validate(&s_table);
+      TableSetup loaded;
+      int read = persist_read_data(PERSIST_TABLE, &loaded, sizeof(loaded));
+      if (read == sizeof(loaded) && geo_validate(&loaded)) {
+        s_table = loaded;
+      } else {
+        BS_LOG(APP_LOG_LEVEL_ERROR, "invalid persisted table: %d", read);
+      }
+    } else if (persist_exists(PERSIST_TABLE_LEGACY)) {
+      TableSetup loaded;
+      int read = persist_read_data(PERSIST_TABLE_LEGACY, &loaded, sizeof(loaded));
+      if (read == sizeof(loaded) && loaded.hpos < 9) {
+        loaded.hpos *= 2;  /* Preserve placement when upgrading the horizontal grid. */
+        if (geo_validate(&loaded)) {
+          s_table = loaded;
+        } else {
+          BS_LOG(APP_LOG_LEVEL_ERROR, "invalid legacy table");
+        }
+      } else {
+        BS_LOG(APP_LOG_LEVEL_ERROR, "invalid legacy table: %d", read);
+      }
     }
   } else {
     persist_write_int(PERSIST_VERSION, SCHEMA_VERSION);
@@ -150,7 +169,11 @@ void settings_set_table(const TableSetup *setup) {
 
 void settings_save_table(void) {
   if (memcmp(&s_table, &s_saved_table, sizeof(s_table)) != 0) {
-    persist_write_data(PERSIST_TABLE, &s_table, sizeof(s_table));
+    int written = persist_write_data(PERSIST_TABLE, &s_table, sizeof(s_table));
+    if (written != sizeof(s_table)) {
+      BS_LOG(APP_LOG_LEVEL_ERROR, "table save failed: %d", written);
+      return;
+    }
     s_saved_table = s_table;
     BS_LOG(APP_LOG_LEVEL_INFO, "table saved size=%d h=%d v=%d", s_table.size, s_table.hpos,
            s_table.vpos);

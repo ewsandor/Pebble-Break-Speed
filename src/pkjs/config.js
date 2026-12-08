@@ -35,7 +35,7 @@ module.exports = [
   {type: 'section', items: [
     {type: 'heading', defaultValue: 'Controls'},
     {type: 'toggle', messageKey: 'FLICK', label: 'Flick wrist to start and stop listening',
-     description: 'Holding Select always works.', defaultValue: true},
+     description: 'Pressing Select always works.', defaultValue: true},
     {type: 'select', messageKey: 'REVIEW_S', label: 'Keep a result automatically after',
      defaultValue: '15',
      options: [option(0, 'Never'), option(1, '1 second'), option(5, '5 seconds'),

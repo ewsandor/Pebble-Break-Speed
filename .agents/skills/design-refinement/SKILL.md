@@ -28,7 +28,7 @@ instead of resolving them silently.
 ## Style
 
 - Concise and formal, with the glossary terms (§1.1): cue strike, rack impact, onset, frame,
-  Listening indicator, goal, session, auto-keep, landmark.
+  Listening indicator, goal, session, auto-keep.
 - Requirements say "shall". Keep IDs stable and never reuse a removed ID.
 - Remove stale concepts rather than annotating them; history lives in git and
   `docs/historical/`.

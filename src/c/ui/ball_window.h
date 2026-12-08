@@ -10,6 +10,7 @@ typedef struct {
   char glyph[4];             /* "R", "27", "--", "X" */
   const char *label;         /* left of the circle */
   const char *label_short;   /* used when the label does not fit */
+  const char *back_hint;
   const char *select_hint;
   const char *unit;          /* bottom-right of the glyph */
   const char *up_hint;

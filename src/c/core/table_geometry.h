@@ -11,13 +11,14 @@ typedef enum {
   TABLE_SIZE_COUNT
 } TableSize;
 
-#define TABLE_POS_COUNT 9
-#define TABLE_POS_CENTER 4   /* horizontal default */
+#define TABLE_HPOS_COUNT 17
+#define TABLE_VPOS_COUNT 9
+#define TABLE_POS_CENTER 8   /* horizontal default */
 #define TABLE_POS_STRING 0   /* vertical default: head string */
 
 typedef struct {
   uint8_t size;  /* TableSize */
-  uint8_t hpos;  /* 0 left rail .. 8 right rail, half-diamond steps */
+  uint8_t hpos;  /* 0 left rail .. 16 right rail, quarter-diamond steps */
   uint8_t vpos;  /* 0 head string .. 8 head rail, quarter-diamond steps */
 } TableSetup;
 
@@ -40,6 +41,3 @@ TableSetup geo_default_setup(void);
 int geo_validate(TableSetup *setup);
 TableDimensions geo_dimensions(uint8_t size);
 BreakGeometry geo_compute(const TableSetup *setup);
-/* Ready-screen landmark hints (RDY-5): 'L', 'C' or 'R' and 'H', 'D' or 'R'. */
-char geo_hint_horizontal(uint8_t hpos);
-char geo_hint_vertical(uint8_t vpos);

@@ -33,18 +33,26 @@ static bool s_setup_open;
 static bool s_setup_was_armed;
 static ReviewPhase s_review;
 static bool s_result_valid;
+static bool s_review_rearm;
 static uint32_t s_result_mm_s;
 static bool s_redraw_pending;  /* a clock redraw deferred while a break is being timed */
 static AppTimer *s_standby_timer;
 static AppTimer *s_review_timer;
 static AppTimer *s_feedback_timer;
-static char s_select_hint[2];
-static char s_down_hint[2];
 
 static void prv_start(void);
 static void prv_toggle(void);
 
-static void prv_flick(void) { prv_toggle(); }
+static void prv_keep_or_discard(void);
+
+static void prv_flick(void) {
+  if (s_review == REVIEW_RESULT) {
+    s_review_rearm = true;
+    prv_keep_or_discard();
+  } else {
+    prv_toggle();
+  }
+}
 
 /* ------------------------------------------------------------------ text */
 
@@ -60,7 +68,7 @@ static void prv_stats(char *buf, size_t len) {
   const SessionStats *s = session_stats();
   buf[0] = '\0';
   if (s->kept) {
-    snprintf(buf, len, l10n_get(SMALL_SCREEN ? STR_STATS_SHORT_FMT : STR_STATS_FMT),
+    snprintf(buf, len, l10n_get(STR_STATS_SHORT_FMT),
              prv_display(s->mean_mm_s), prv_display(s->high_mm_s), prv_display(s->low_mm_s));
   }
 }
@@ -84,44 +92,42 @@ static void prv_counts(char *buf, size_t len) {
 static bool prv_listening(void) { return s_state == ST_CALIBRATING || s_state == ST_READY; }
 
 static void prv_update_gesture(void) {
-  bool on = settings_get()->flick && !s_setup_open && s_review == REVIEW_OFF;
+  bool on = settings_get()->flick && !s_setup_open && s_review != REVIEW_FEEDBACK;
   gesture_set_enabled(on, prv_flick);
 }
 
 static void prv_refresh_status(void) {
-  static const StringId SIZE_HINT[TABLE_SIZE_COUNT] = {STR_SIZE_HINT_7, STR_SIZE_HINT_8,
-                                                       STR_SIZE_HINT_8_5, STR_SIZE_HINT_9};
-  const TableSetup *t = settings_table();
   const SessionStats *stats = session_stats();
   bool flick = settings_get()->flick;
   BallModel m;
   memset(&m, 0, sizeof(m));
-  s_select_hint[0] = geo_hint_horizontal(t->hpos);
-  s_down_hint[0] = geo_hint_vertical(t->vpos);
-  m.select_hint = s_select_hint;
-  m.down_hint = s_down_hint;
-  m.up_hint = l10n_get(SIZE_HINT[t->size]);
+  m.down_hint = l10n_get(STR_TABLE);
   switch (s_state) {
     case ST_STANDBY:
+      m.select_hint = l10n_get(STR_BEGIN);
       m.color = THEME_STANDBY;
       strcpy(m.glyph, "S");
       m.label = l10n_get(STR_STANDBY);
       m.label_short = l10n_get(STR_STANDBY_SHORT);
-      strncpy(m.bottom, l10n_get(flick ? STR_FLICK_TO_BEGIN : STR_HOLD_TO_BEGIN),
-              sizeof(m.bottom) - 1);
+      if (flick) {
+        strncpy(m.bottom, l10n_get(STR_FLICK_TO_BEGIN), sizeof(m.bottom) - 1);
+      }
       break;
     case ST_CALIBRATING:
+      m.select_hint = l10n_get(STR_CANCEL);
       m.color = THEME_CALIBRATING;
       strcpy(m.glyph, "C");
       m.label = l10n_get(STR_CALIBRATING);
       m.label_short = l10n_get(STR_CALIBRATING_SHORT);
       break;
     case ST_READY:
+      m.select_hint = l10n_get(STR_CANCEL);
       m.color = THEME_READY;
       strcpy(m.glyph, "R");
       m.label = l10n_get(STR_READY);
       break;
     case ST_ERROR: {
+      m.select_hint = l10n_get(STR_RETRY);
       m.color = THEME_ERROR;
       strcpy(m.glyph, "E");
       m.label = l10n_get(STR_ERROR);
@@ -129,7 +135,7 @@ static void prv_refresh_status(void) {
                        : s_error == ERR_BUSY     ? STR_ERR_BUSY
                                                  : STR_ERR_UNSUPPORTED;
       StringId help = s_error == ERR_PERMISSION ? STR_ERR_PERMISSION_HELP
-                      : s_error == ERR_BUSY     ? (flick ? STR_FLICK_TO_RETRY : STR_HOLD_TO_RETRY)
+                      : s_error == ERR_BUSY     ? (flick ? STR_FLICK_TO_RETRY : STR_SELECT_TO_RETRY)
                                                 : STR_ERR_UNSUPPORTED_HELP;
       strncpy(m.info, l10n_get(title), sizeof(m.info) - 1);
       strncpy(m.bottom, l10n_get(help), sizeof(m.bottom) - 1);
@@ -266,7 +272,7 @@ static void prv_setup_closed(void) {
   }
 }
 
-static void prv_open_setup(TableChange change) {
+static void prv_open_setup(void) {
   s_setup_was_armed = prv_listening();
   if (s_setup_was_armed) {
     prv_stop_listening();
@@ -274,25 +280,30 @@ static void prv_open_setup(TableChange change) {
   }
   s_setup_open = true;
   prv_update_gesture();
-  table_window_open(change, prv_setup_closed);
+  table_window_open(prv_setup_closed);
 }
 
-static void prv_status_up(ClickRecognizerRef r, void *c) { prv_open_setup(TABLE_CHANGE_SIZE); }
-static void prv_status_select(ClickRecognizerRef r, void *c) {
-  prv_open_setup(TABLE_CHANGE_HORIZONTAL);
-}
 static void prv_status_down(ClickRecognizerRef r, void *c) {
-  prv_open_setup(TABLE_CHANGE_VERTICAL);
+  prv_open_setup();
 }
-static void prv_status_long_select(ClickRecognizerRef r, void *c) { prv_toggle(); }
-/* Long Up is reserved (TBL-5). */
+static void prv_status_select(ClickRecognizerRef r, void *c) { prv_toggle(); }
+static void prv_status_back(ClickRecognizerRef r, void *c) {
+  if (prv_listening()) {
+    prv_stop_listening();
+    s_armed = false;
+    prv_set_state(ST_STANDBY);
+  } else {
+    window_stack_pop(true);
+  }
+}
+/* Long Up is reserved on status screens. */
 static void prv_reserved(ClickRecognizerRef r, void *c) {}
 
 static void prv_status_clicks(void *context) {
-  window_single_click_subscribe(BUTTON_ID_UP, prv_status_up);
+  window_single_click_subscribe(BUTTON_ID_UP, prv_reserved);
   window_single_click_subscribe(BUTTON_ID_SELECT, prv_status_select);
   window_single_click_subscribe(BUTTON_ID_DOWN, prv_status_down);
-  window_long_click_subscribe(BUTTON_ID_SELECT, 0, prv_status_long_select, NULL);
+  window_single_click_subscribe(BUTTON_ID_BACK, prv_status_back);
   window_long_click_subscribe(BUTTON_ID_UP, 0, prv_reserved, NULL);
 }
 
@@ -339,6 +350,7 @@ static void prv_refresh_result(void) {
     m.label_short = l10n_get(STR_NO_READING_SHORT);
     m.select_hint = l10n_get(SMALL_SCREEN ? STR_DISCARD_SHORT : STR_DISCARD);
   }
+  m.back_hint = l10n_get(SMALL_SCREEN ? STR_DISCARD_SHORT : STR_DISCARD);
   m.down_hint = l10n_get(STR_MISCUE);
   prv_stats(m.top, sizeof(m.top));
   prv_counts(m.bottom, sizeof(m.bottom));
@@ -348,10 +360,17 @@ static void prv_refresh_result(void) {
 static void prv_finish_review(void) {
   prv_cancel(&s_review_timer);
   prv_cancel(&s_feedback_timer);
+  bool rearm = s_review_rearm;
+  s_review_rearm = false;
+  s_armed = false;
+  prv_set_state(ST_STANDBY);
   s_review = REVIEW_OFF;
   window_stack_remove(ball_window_get_window(s_result), true);
   prv_update_gesture();
-  prv_start();  /* back through Calibrating (§5.4) */
+  if (rearm) {
+    prv_start();
+  }
+  BS_LOG(APP_LOG_LEVEL_INFO, "review closed %s", rearm ? "rearm" : "standby");
 }
 
 static void prv_feedback_done(void *context) {
@@ -362,6 +381,7 @@ static void prv_feedback_done(void *context) {
 static void prv_show_feedback(bool kept) {
   prv_cancel(&s_review_timer);
   s_review = REVIEW_FEEDBACK;
+  prv_update_gesture();
   BallModel m;
   memset(&m, 0, sizeof(m));
   if (kept) {
@@ -421,11 +441,11 @@ static void prv_result_down(ClickRecognizerRef r, void *c) {
 
 static void prv_result_back(ClickRecognizerRef r, void *c) {
   if (s_review == REVIEW_RESULT) {
-    prv_keep_or_discard();
+    BS_LOG(APP_LOG_LEVEL_INFO, "discarded");
+    prv_finish_review();
   }
 }
 
-/* Up is reserved, but any press restarts the auto-keep timer (BRK-6). */
 static void prv_result_up(ClickRecognizerRef r, void *c) {
   if (s_review == REVIEW_RESULT) {
     prv_restart_review_timer();
@@ -437,11 +457,13 @@ static void prv_result_clicks(void *context) {
   window_single_click_subscribe(BUTTON_ID_SELECT, prv_result_select);
   window_single_click_subscribe(BUTTON_ID_DOWN, prv_result_down);
   window_single_click_subscribe(BUTTON_ID_BACK, prv_result_back);
-  window_long_click_subscribe(BUTTON_ID_UP, 0, prv_reserved, NULL);
+  window_long_click_subscribe(BUTTON_ID_UP, 0, prv_result_up, NULL);
 }
 
 static void prv_open_review(bool valid, uint32_t mm_s) {
   s_review = REVIEW_RESULT;
+  s_review_rearm = false;
+  s_armed = false;
   s_result_valid = valid;
   s_result_mm_s = mm_s;
   prv_update_gesture();

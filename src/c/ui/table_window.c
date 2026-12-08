@@ -11,6 +11,8 @@ static Window *s_window;
 static Layer *s_canvas;
 static AppTimer *s_idle;
 static TableClosedHandler s_on_closed;
+static bool s_horizontal_reverse;
+static bool s_vertical_reverse;
 
 /* ------------------------------------------------------------------ drawing */
 
@@ -82,6 +84,24 @@ static void prv_draw_rack(GContext *ctx, GPoint apex, bool small) {
       prv_ball(ctx, p, bd, theme_rack_ball(RACK[idx].num), RACK[idx].num > 8, RACK[idx].angle);
     }
   }
+}
+
+static void prv_direction_hint(GContext *ctx, GPoint c, bool vertical, bool reverse) {
+  int direction = reverse ? -1 : 1;
+  GPoint tip = vertical ? GPoint(c.x, c.y + 3 * direction)
+                        : GPoint(c.x + 3 * direction, c.y);
+  GPoint a = vertical ? GPoint(c.x - 3, c.y - 2 * direction)
+                      : GPoint(c.x - 2 * direction, c.y - 3);
+  GPoint b = vertical ? GPoint(c.x + 3, c.y - 2 * direction)
+                      : GPoint(c.x - 2 * direction, c.y + 3);
+  graphics_context_set_stroke_color(ctx, PBL_IF_COLOR_ELSE(GColorBlack, GColorWhite));
+  graphics_context_set_stroke_width(ctx, 3);
+  graphics_draw_line(ctx, a, tip);
+  graphics_draw_line(ctx, tip, b);
+  graphics_context_set_stroke_color(ctx, PBL_IF_COLOR_ELSE(GColorWhite, GColorBlack));
+  graphics_context_set_stroke_width(ctx, 1);
+  graphics_draw_line(ctx, a, tip);
+  graphics_draw_line(ctx, tip, b);
 }
 
 static void prv_update(Layer *layer, GContext *ctx) {
@@ -160,15 +180,32 @@ static void prv_update(Layer *layer, GContext *ctx) {
 
   prv_draw_rack(ctx, GPoint(cx0 + cloth.size.w / 2, foot_y), small);
 
-  /* Cue ball in the kitchen; rail positions are drawn just clear of the pockets. */
+  /* The final vertical position touches the head cushion. */
   int ball_r = (small ? 7 : 9) / 2;
   int x0 = cx0 + 3 + ball_r, x1 = cx1 - 3 - ball_r;
-  int y0 = head_y, y1 = cy1 - pr - ball_r - 3;
-  GPoint cue = GPoint(x0 + (x1 - x0) * t->hpos / 8, y0 + (y1 - y0) * t->vpos / 8);
+  int y0 = head_y, y1 = cy1 - ball_r;
+  GPoint cue = GPoint(x0 + (x1 - x0) * t->hpos / (TABLE_HPOS_COUNT - 1),
+                     y0 + (y1 - y0) * t->vpos / (TABLE_VPOS_COUNT - 1));
   graphics_context_set_fill_color(ctx, GColorWhite);
   graphics_fill_circle(ctx, cue, ball_r);
   graphics_context_set_stroke_color(ctx, GColorBlack);
   graphics_draw_circle(ctx, cue, ball_r);
+
+  int hint_offset = ball_r + 9;
+  int hint_x = cue.x + (s_horizontal_reverse ? -hint_offset : hint_offset);
+  int hint_y = cue.y + (s_vertical_reverse ? -hint_offset : hint_offset);
+  if (hint_x < 4) {
+    hint_x = 4;
+  } else if (hint_x > full.size.w - 5) {
+    hint_x = full.size.w - 5;
+  }
+  if (hint_y < 4) {
+    hint_y = 4;
+  } else if (hint_y > full.size.h - 5) {
+    hint_y = full.size.h - 5;
+  }
+  prv_direction_hint(ctx, GPoint(hint_x, cue.y), false, s_horizontal_reverse);
+  prv_direction_hint(ctx, GPoint(cue.x, hint_y), true, s_vertical_reverse);
 }
 
 /* ------------------------------------------------------------------ behavior */
@@ -186,21 +223,7 @@ static void prv_idle(void *context) {
   prv_close();
 }
 
-static void prv_apply(TableChange change) {
-  TableSetup t = *settings_table();
-  switch (change) {
-    case TABLE_CHANGE_SIZE:
-      t.size = (t.size + 1) % TABLE_SIZE_COUNT;
-      break;
-    case TABLE_CHANGE_HORIZONTAL:
-      t.hpos = (t.hpos + 1) % TABLE_POS_COUNT;
-      break;
-    case TABLE_CHANGE_VERTICAL:
-      t.vpos = (t.vpos + 1) % TABLE_POS_COUNT;
-      break;
-  }
-  settings_set_table(&t);
-  BS_LOG(APP_LOG_LEVEL_INFO, "setup size=%d h=%d v=%d", t.size, t.hpos, t.vpos);
+static void prv_activity(void) {
   if (s_canvas) {
     layer_mark_dirty(s_canvas);
   }
@@ -211,19 +234,49 @@ static void prv_apply(TableChange change) {
   }
 }
 
-static void prv_up(ClickRecognizerRef r, void *c) { prv_apply(TABLE_CHANGE_SIZE); }
-static void prv_select(ClickRecognizerRef r, void *c) { prv_apply(TABLE_CHANGE_HORIZONTAL); }
-static void prv_down(ClickRecognizerRef r, void *c) { prv_apply(TABLE_CHANGE_VERTICAL); }
+static void prv_apply(TableChange change, bool previous_size) {
+  TableSetup t = *settings_table();
+  switch (change) {
+    case TABLE_CHANGE_SIZE:
+      t.size = (t.size + (previous_size ? TABLE_SIZE_COUNT - 1 : 1)) % TABLE_SIZE_COUNT;
+      break;
+    case TABLE_CHANGE_HORIZONTAL:
+      t.hpos = (t.hpos + (s_horizontal_reverse ? TABLE_HPOS_COUNT - 1 : 1)) % TABLE_HPOS_COUNT;
+      break;
+    case TABLE_CHANGE_VERTICAL:
+      t.vpos = (t.vpos + (s_vertical_reverse ? TABLE_VPOS_COUNT - 1 : 1)) % TABLE_VPOS_COUNT;
+      break;
+  }
+  settings_set_table(&t);
+  settings_save_table();
+  BS_LOG(APP_LOG_LEVEL_INFO, "setup size=%d h=%d v=%d", t.size, t.hpos, t.vpos);
+  prv_activity();
+}
+
+static void prv_up(ClickRecognizerRef r, void *c) { prv_apply(TABLE_CHANGE_SIZE, false); }
+static void prv_select(ClickRecognizerRef r, void *c) { prv_apply(TABLE_CHANGE_HORIZONTAL, false); }
+static void prv_down(ClickRecognizerRef r, void *c) { prv_apply(TABLE_CHANGE_VERTICAL, false); }
 static void prv_back(ClickRecognizerRef r, void *c) { prv_close(); }
-/* Long Up is reserved (TBL-5). */
-static void prv_reserved(ClickRecognizerRef r, void *c) {}
+static void prv_long_up(ClickRecognizerRef r, void *c) { prv_apply(TABLE_CHANGE_SIZE, true); }
+static void prv_long_select(ClickRecognizerRef r, void *c) {
+  s_horizontal_reverse = !s_horizontal_reverse;
+  BS_LOG(APP_LOG_LEVEL_INFO, "setup horizontal direction=%d", s_horizontal_reverse ? -1 : 1);
+  prv_activity();
+}
+static void prv_long_down(ClickRecognizerRef r, void *c) {
+  s_vertical_reverse = !s_vertical_reverse;
+  BS_LOG(APP_LOG_LEVEL_INFO, "setup vertical direction=%d", s_vertical_reverse ? -1 : 1);
+  prv_activity();
+}
 
 static void prv_clicks(void *context) {
   window_single_click_subscribe(BUTTON_ID_UP, prv_up);
   window_single_click_subscribe(BUTTON_ID_SELECT, prv_select);
   window_single_click_subscribe(BUTTON_ID_DOWN, prv_down);
   window_single_click_subscribe(BUTTON_ID_BACK, prv_back);
-  window_long_click_subscribe(BUTTON_ID_UP, 0, prv_reserved, NULL);
+  window_long_click_subscribe(BUTTON_ID_UP, 0, prv_long_up, NULL);
+  window_long_click_subscribe(BUTTON_ID_SELECT, 0, prv_long_select, NULL);
+  window_long_click_subscribe(BUTTON_ID_DOWN, 0, prv_long_down, NULL);
 }
 
 static void prv_load(Window *window) {
@@ -234,6 +287,10 @@ static void prv_load(Window *window) {
 }
 
 static void prv_unload(Window *window) {
+  if (s_idle) {
+    app_timer_cancel(s_idle);
+    s_idle = NULL;
+  }
   layer_destroy(s_canvas);
   s_canvas = NULL;
   window_destroy(s_window);
@@ -244,7 +301,7 @@ static void prv_unload(Window *window) {
   }
 }
 
-void table_window_open(TableChange first, TableClosedHandler on_closed) {
+void table_window_open(TableClosedHandler on_closed) {
   if (s_window) {
     return;
   }
@@ -254,5 +311,7 @@ void table_window_open(TableChange first, TableClosedHandler on_closed) {
   window_set_click_config_provider(s_window, prv_clicks);
   window_set_window_handlers(s_window, (WindowHandlers){.load = prv_load, .unload = prv_unload});
   window_stack_push(s_window, true);
-  prv_apply(first);
+  const TableSetup *t = settings_table();
+  BS_LOG(APP_LOG_LEVEL_INFO, "setup opened size=%d h=%d v=%d", t->size, t->hpos, t->vpos);
+  prv_activity();
 }

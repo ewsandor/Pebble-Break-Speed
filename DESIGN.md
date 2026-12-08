@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Implemented on emery, flint and gabbro and tested in the emulator. Detection parameters are provisional until hardware data is available (§16). |
-| **Version** | 1.1 |
+| **Version** | 1.2 |
 | **Author** | Edward Sandor |
 | **License** | MIT ([LICENSE](LICENSE)). Third-party acknowledgements: §13 and [CREDITS.md](CREDITS.md) |
 | **Supersedes** | [docs/historical/REQUIREMENTS.md](docs/historical/REQUIREMENTS.md) |
@@ -66,7 +66,6 @@ The application:
 | Foot spot, foot string | The spot and line one quarter of the playing length from the foot cushion. The rack's apex ball sits on the foot spot. |
 | Head string, kitchen | The line one quarter of the playing length from the head cushion, and the area behind it, from which the cue ball is broken. |
 | Diamond | Sight marker on the rails, at eighths of the length and quarters of the width. |
-| Landmark | One of the named reference positions used in the ready-screen hints: left rail, center or right rail across; head string, 1st diamond or head rail along. |
 | Onset | The first sample of an impulse that exceeds the detection threshold. |
 | Frame | One 20 ms block of 320 microphone samples. |
 | Listening indicator | The OS banner or dome shown while the microphone is on. It reserves part of the screen. |
@@ -126,7 +125,7 @@ These requirements supersede [docs/historical/REQUIREMENTS.md](docs/historical/R
 | ID | Requirement | Design |
 |---|---|---|
 | SET-1 | Table sizes shall be 7, 8 (default), 8½ and 9 ft, using BCA playing-surface dimensions. | §6.4 |
-| SET-2 | The cue ball shall have 9 horizontal positions on half-diamond lines, including both rails and the center (default). | §6.4 |
+| SET-2 | The cue ball shall have 17 horizontal positions on quarter-diamond lines, including both rails and the center (default), matching the physical spacing of the vertical steps. | §6.4 |
 | SET-3 | The cue ball shall have 9 vertical positions in quarter-diamond steps from the head string (default) to the head rail. | §6.4 |
 | SET-4 | The table setup shall persist across launches. | §9.4 |
 
@@ -148,14 +147,14 @@ These requirements supersede [docs/historical/REQUIREMENTS.md](docs/historical/R
 |---|---|---|
 | RDY-1 | The app shall start in Standby with the microphone off. | §5.1 |
 | RDY-2 | The states are Standby (S), Calibrating (C), Ready (R) and Error (E). The microphone shall be on only in Calibrating and Ready. | §5.7, §7.4 |
-| RDY-3 | A long Select press shall always start and stop listening. A wrist flick (the SDK shake gesture) shall do the same when enabled; it is enabled by default. | §8.3 |
-| RDY-4 | After 1 minute in Ready without a break, the app shall return to Standby. The timer restarts after each break review. | §8.2 |
-| RDY-5 | Short hints next to the buttons shall show the setup: the size (for example "8'") by Up; "L", "C" or "R" by Select; "H", "D" or "R" by Down. Hints round to the nearest landmark; a position exactly halfway rounds to the head string or rail, not the diamond. | §7.3 |
+| RDY-3 | A short Select press shall start and stop listening. A wrist flick (the SDK shake gesture) shall do the same when enabled; it is enabled by default. | §8.3 |
+| RDY-4 | After 1 minute in Ready without a break, the app shall return to Standby. The timer starts each time Ready is entered. | §8.2 |
+| RDY-5 | Down shall be labeled "Table" and open table setup. Select shall be labeled "Begin" in Standby, "Cancel" while listening, and "Retry" in Error. Up shall be reserved and unlabeled. | §7.3 |
 | RDY-6 | A centered clock shall honor the user's 12- or 24-hour preference. | §7.3 |
 | RDY-7 | The last kept speed shall be shown below the stripe, and hidden until a break is kept. | §7.3 |
-| RDY-8 | When the app is not listening, a line shall read "Flick wrist to begin", or "Hold Select to begin" when the flick is disabled. Errors show guidance instead. The line is hidden while listening. | §7.3, §7.4 |
+| RDY-8 | In Standby, when the flick is enabled, a line shall read "Flick wrist to begin". When the flick is disabled, that line shall be hidden. Errors show guidance instead. The line is hidden while listening. | §7.3, §7.4 |
 | RDY-9 | A missing microphone permission, a busy microphone and an unsupported watch shall each show an error with guidance. | §7.4 |
-| RDY-10 | Back shall exit the app. | §7.8 |
+| RDY-10 | Back in Ready or Calibrating shall stop listening and return to Standby. Back in Standby or Error shall exit the app. | §7.8 |
 
 ### 2.8 Break result
 
@@ -165,11 +164,12 @@ These requirements supersede [docs/historical/REQUIREMENTS.md](docs/historical/R
 | BRK-2 | Units shall be MPH (default) or km/h. | §9.1 |
 | BRK-3 | A result shall take the color and style of the pool ball with its number: 1–8 solid yellow, blue, red, purple, orange, green, maroon and black; 9–15 striped in the same colors; repeating every 15 (16 is the 1 ball). Three optional goals, entered in the selected unit, override the color and show a quality label: Excellent at or above (green), Fair below (yellow), Poor below (maroon); solid or striped still follows the number. Results between Fair and Excellent are labeled Average and keep the ball color. Without goals, no quality label is shown. "--" is a black stripe. Black-and-white displays always use a black stripe. | §7.1, §7.5, §9.1 |
 | BRK-4 | On detection the app shall give a short vibration and turn on the backlight, honoring OS settings. | §8.4 |
-| BRK-5 | Select ("Keep") keeps the break. Down ("Miscue") counts a miscue. Back or the auto-keep timeout keeps a valid break and discards an indeterminate one. Up and long Up are reserved. | §5.4, §7.8 |
+| BRK-5 | Select ("Keep") keeps a valid break and discards an indeterminate one. Down ("Miscue") counts a miscue. Back ("Discard", "Skip" on flint), labeled beside the physical Back button, discards any result without changing statistics or counts. The auto-keep timeout keeps a valid break and discards an indeterminate one. Up and long Up are reserved. | §5.4, §7.8 |
 | BRK-6 | The auto-keep timeout shall be selectable: Never, 1, 5, 10, 15 (default), 30 or 60 s. Any button press restarts it. | §9.1 |
-| BRK-7 | Keep and Miscue shall show brief feedback, then return to Standby/Ready. | §7.7 |
+| BRK-7 | Keep and Miscue shall show brief feedback, then return to Standby with the microphone off. Discard shall return directly to Standby. | §7.7 |
 | BRK-8 | A session is one app launch and is not saved. The average, high, low and count use kept breaks only; miscues are counted separately. | §7.5, §9.4 |
 | BRK-9 | The microphone shall be off during the break result and feedback screens. | §5.7 |
+| BRK-10 | An enabled wrist flick on a break result shall keep a valid result (discard an indeterminate one), return, and immediately re-arm through Calibrating to Ready. Ordinary result exits shall not re-arm. | §5.4, §8.3 |
 
 ### 2.9 Table setup screen
 
@@ -178,8 +178,8 @@ These requirements supersede [docs/historical/REQUIREMENTS.md](docs/historical/R
 | TBL-1 | Table setup shall show a top-down American pool table: full screen on rectangular displays, inside the circle on a neutral background on round displays, and simplified on black-and-white displays. | §7.6 |
 | TBL-2 | It shall show wood rails, six pockets, diamonds, and dashed head and foot strings, using simple shapes, with a size label such as "8-Foot". The cloth is traditional green. | §7.6 |
 | TBL-3 | A static, legal 8-ball rack shall sit at the foot spot: the 8 ball in the center, a stripe and a solid in the back corners, inside a wood frame. The arrangement and stripe orientations are fixed at compile time. | §7.6 |
-| TBL-4 | The cue ball shall be drawn at its configured position in the kitchen. | §7.6 |
-| TBL-5 | Up shall cycle the size, Select the horizontal position and Down the vertical position. The first such press on Standby/Ready opens table setup and applies the change. Long Up is reserved. | §5.5, §7.8 |
+| TBL-4 | The cue ball shall be drawn at its configured position in the kitchen, touching the head cushion at the final vertical position. | §7.6 |
+| TBL-5 | A short Down press ("Table") on Standby/Ready shall open table setup without changing it. In setup, short Up shall cycle to the next size and long Up to the previous size. Short Select and Down shall step the horizontal and vertical positions. Holding Select or Down shall reverse that axis's direction without moving; subsequent short presses shall use the remembered direction, shown by small arrows on the corresponding side of the cue ball. | §5.5, §7.8 |
 | TBL-6 | The microphone shall be off during table setup. Setup shall return after 5 s without a press, or on Back. | §5.5 |
 
 ### 2.10 Phone
@@ -401,7 +401,7 @@ void bd_mark_discontinuity(BdDetector *d);   /* a frame drop is suspected */
 void bd_reset(BdDetector *d);
 
 /* table_geometry.h */
-typedef struct { uint8_t size; uint8_t hpos; uint8_t vpos; } TableSetup; /* positions 0..8 */
+typedef struct { uint8_t size; uint8_t hpos; uint8_t vpos; } TableSetup; /* h 0..16, v 0..8 */
 typedef struct { uint32_t travel_mm; uint32_t propagation_us; } BreakGeometry;
 BreakGeometry geo_compute(const TableSetup *setup);
 
@@ -413,10 +413,9 @@ uint8_t speed_ball(uint8_t displayed);  /* pool ball 1..15 for the shown number,
 ```
 
 The headers add small helpers used by the app and tests: `bd_default_tuning()`,
-`bd_is_timing()` and `bd_phase()`; `geo_default_setup()`, `geo_validate()`,
-`geo_hint_horizontal()` and `geo_hint_vertical()` (the landmark hints); `speed_window()` (the
+`bd_is_timing()` and `bd_phase()`; `geo_default_setup()`, `geo_validate()`; `speed_window()` (the
 pairing window in samples) and `speed_mph_to_mm_per_s()`. Geometry is computed in 1/3200 in, so
-the eighths of the width and 32nds of the length are exact.
+the 16ths of the width and 32nds of the length are exact.
 
 ### 4.4 Source tree
 
@@ -484,7 +483,7 @@ sequenceDiagram
   participant A as Audio input
   participant D as Detector
   participant U as Ball window
-  User->>C: Wrist flick or long Select
+  User->>C: Wrist flick or Select
   C->>A: Start capture
   alt Start succeeded
     C->>U: Show Calibrating in yellow
@@ -532,7 +531,7 @@ sequenceDiagram
 The detector only reports pairs inside the 5–40 mph window (§6.3). A pair spoiled by a suspected
 drop is shown as "--".
 
-### 5.4 Review, Keep and Miscue
+### 5.4 Review, Keep, Miscue and Discard
 
 ```mermaid
 sequenceDiagram
@@ -542,18 +541,20 @@ sequenceDiagram
   participant S as Session
   participant C as Controller
   U->>U: Start the auto keep timer
-  alt Select Keep, or Back or timeout with a speed
+  alt Select Keep, flick, or timeout with a speed
     U->>S: Add the break to the statistics
     U->>U: Show Kept briefly
   else Down Miscue
     U->>S: Count a miscue
     U->>U: Show Miscue briefly
-  else Back or timeout with no reading
+  else Back Discard, or Select, flick or timeout with no reading
     U->>U: Discard
   end
   U->>C: Review finished
-  C->>U: Slide in Ready from the left
-  C->>C: Restart capture through Calibrating
+  C->>U: Slide in Standby from the left
+  opt Review ended with a wrist flick
+    C->>C: Restart capture through Calibrating
+  end
 ```
 
 ### 5.5 Table setup
@@ -566,17 +567,17 @@ sequenceDiagram
   participant C as Controller
   participant T as Table window
   participant S as Persist
-  User->>B: Up, Select or Down
+  User->>B: Down Table
   B->>C: Setup requested
   C->>C: Stop capture if listening
-  C->>T: Push the table window and apply the change
+  C->>T: Push the table window without changing setup
   loop While buttons are pressed
-    User->>T: Up changes size, Select moves left to right, Down moves back
+    User->>T: Short press steps, hold reverses axis or selects previous size
+    T->>S: Save changed size or placement
     T->>T: Redraw and restart the idle timer
   end
   User->>T: Back, or 5 s idle
-  T->>S: Save the setup if it changed
-  T->>C: Pop the window, Ready slides in from the left
+  T->>C: Pop the window, status slides in from the left
   C->>C: Restart capture if the user had armed it
 ```
 
@@ -604,22 +605,25 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
   [*] --> Standby
-  Standby --> Calibrating: flick or long Select
+  Standby --> Calibrating: flick or Select
   Standby --> Error: start failed
-  Error --> Calibrating: flick or long Select
+  Error --> Calibrating: flick or Select
   Calibrating --> Ready: noise floor settled
-  Calibrating --> Standby: flick or long Select
-  Ready --> Standby: flick or long Select or one minute idle
+  Calibrating --> Standby: flick or Select
+  Ready --> Standby: Back or flick or Select or one minute idle
   Ready --> Review: break detected
   Ready --> Error: permission revoked
-  Review --> Feedback: Keep or Miscue or Back or timeout
-  Feedback --> Calibrating: after feedback
-  Ready --> Setup: Up or Select or Down
-  Standby --> Setup: Up or Select or Down
+  Review --> Feedback: Keep or Miscue or timeout
+  Review --> Standby: Discard or no reading
+  Review --> Calibrating: flick with no reading
+  Feedback --> Standby: after ordinary review
+  Feedback --> Calibrating: after flick Keep feedback
+  Ready --> Setup: Down Table
+  Standby --> Setup: Down Table
   Setup --> Calibrating: Back or idle, was armed
   Setup --> Standby: Back or idle, was not armed
   Standby --> [*]: Back
-  Ready --> [*]: Back
+  Error --> [*]: Back
 ```
 
 The microphone is on only in Calibrating and Ready. Focus loss returns to Standby and remembers
@@ -712,17 +716,16 @@ always a drop. Its reliability on hardware is E-2.
 
 | Size | Playing surface | Travel, default position | Shortest / longest travel | Vertical step | Horizontal step |
 |---|---|---|---|---|---|
-| 7-ft | 78×39 in | 36.8 in | 36.8 / 58.0 in | 2.4 in | 4.9 in |
-| 8-ft | 88×44 in | 41.8 in | 41.8 / 65.9 in | 2.8 in | 5.5 in |
-| 8½-ft | 92×46 in | 43.8 in | 43.8 / 69.1 in | 2.9 in | 5.8 in |
-| 9-ft | 100×50 in | 47.8 in | 47.8 / 75.4 in | 3.1 in | 6.3 in |
+| 7-ft | 78×39 in | 36.8 in | 36.8 / 58.0 in | 2.4 in | 2.4 in |
+| 8-ft | 88×44 in | 41.8 in | 41.8 / 65.9 in | 2.8 in | 2.8 in |
+| 8½-ft | 92×46 in | 43.8 in | 43.8 / 69.1 in | 2.9 in | 2.9 in |
+| 9-ft | 100×50 in | 47.8 in | 47.8 / 75.4 in | 3.1 in | 3.1 in |
 
 Ball diameter 2¼ in. The head string to the foot spot is half the playing length.
 
 **Positions:**
-- **Horizontal** (9): left rail (ball frozen to the cushion); ½, 1 and 1½ diamonds from the left
-  rail; center; then the same toward the right rail. Diamonds across the head rail are at quarters
-  of the width, so half-diamond lines are at eighths.
+- **Horizontal** (17): left rail to right rail in quarter-diamond steps (W/16), including
+  center at index 8. Rail positions place the ball frozen to the cushion.
 - **Vertical** (9): head string, then quarter-diamond steps (L/32) toward the head rail: 1¾, 1½,
   1¼, 1st diamond, ¾, ½, ¼, and head rail (ball frozen to the cushion).
 
@@ -849,33 +852,22 @@ flint uses abbreviations for labels that do not fit in Gothic 14 Bold: "Stby", "
 |---|---|
 | Circle | `S`, `C`, `R` or `E` |
 | Left of the circle | State label |
-| Select hint | "L", "C" or "R" |
-| Up hint | "7'", "8'", "8½'" or "9'" |
-| Down hint | "H", "D" or "R" |
+| Select hint | "Begin" in Standby, "Cancel" while listening, "Retry" in Error |
+| Up hint | None; reserved |
+| Down hint | "Table" |
 | Info line | "Last 24 MPH", hidden until a break is kept |
-| Bottom line, microphone off | "Flick wrist to begin" or "Hold Select to begin"; error guidance in the Error state |
+| Bottom line, microphone off | "Flick wrist to begin" when enabled; otherwise blank; error guidance in the Error state |
 | Clock | "21:34" or "9:34 PM", from `clock_is_24h_style()` |
-
-**Landmark hints.** Each position rounds to its nearest landmark. Exact halves round to the head
-string or rail rather than the diamond. The table setup screen shows the exact position.
-
-| Hint | Horizontal positions | Hint | Vertical positions |
-|---|---|---|---|
-| L | Left rail, ½, 1 | H | Head string, 1¾, 1½ |
-| C | Left 1½, center, right 1½ | D | 1¼, 1st diamond, ¾ |
-| R | Right 1, ½, rail | R | ½, ¼, head rail |
-
-"R" means right on the Select hint and rail on the Down hint; each sits beside its own button.
 
 ### 7.4 States and errors (RDY-2, RDY-9)
 
 | State | Letter | Stripe | Info line | Bottom line |
 |---|---|---|---|---|
-| Standby | S | Blue | Last speed | "Flick wrist to begin" / "Hold Select to begin" |
+| Standby | S | Blue | Last speed | "Flick wrist to begin" when enabled; otherwise blank |
 | Calibrating | C | Yellow | — | OS indicator |
 | Ready | R | Green | Last speed | OS indicator |
 | Error: permission | E | Red | "Microphone not allowed" | "Allow it in the Pebble app" |
-| Error: busy | E | Red | "Microphone busy" | "Flick wrist to retry" / "Hold Select to retry" |
+| Error: busy | E | Red | "Microphone busy" | "Flick wrist to retry" / "Press Select to retry" |
 | Error: not supported | E | Red | "Not supported" | "Update the watch firmware" |
 
 ### 7.5 Break result screen (BRK-1, BRK-3, BRK-8)
@@ -887,8 +879,9 @@ string or rail rather than the diamond. The table setup screen shows the exact p
 | Left of the circle | Excellent, Average, Fair or Poor; empty without goals; "No reading" with "--" |
 | Ball | Color and solid or striped style of the ball with that number; goal color when a goal applies; black stripe with "--"; always a black stripe on flint |
 | Select hint | "Keep"; "Discard" with "--" ("Skip" on flint) |
+| Back hint, top left | "Discard" ("Skip" on flint), aligned with Back |
 | Down hint | "Miscue" |
-| Info line | "Avg 22 · High 27 · Low 14" |
+| Info line | "Avg 22  Hi 27  Lo 14", beside the Back hint |
 | Bottom line | "12 breaks · 1 miscue" |
 
 The ball and goal are chosen from the displayed whole number, so the color always agrees with the
@@ -910,26 +903,31 @@ Poor 9 is a maroon stripe and an Average 20 an orange solid.
   are horizontal or vertical bands, fixed at compile time (45° bands are illegible on 7–9 px
   balls). The 6 and 14 balls use `GColorDarkGreen` to stand out from the cloth, and the 6 ball is
   not placed next to the 8. On flint, solids are filled and stripes are outlined.
-- **Cue ball**: white with a dark outline at the configured position; rail positions are drawn
-  just clear of the pockets.
+- **Cue ball**: white with a dark outline at the configured position; the final vertical
+  position touches the head cushion.
+- **Direction hints**: small horizontal and vertical chevrons beside the cue ball, moving with
+  it and appearing on the side toward which they point. Near an edge they move closer to the ball
+  to stay visible. Both initially advance;
+  holds flip only that axis. Directions survive setup closures within a launch, not app exits.
+  Position stepping wraps at the endpoints.
 
 ### 7.7 Feedback screens (BRK-7)
 
 - **Kept**: green stripe, check mark in the circle, "Kept", updated statistics.
 - **Miscue**: red stripe, "X" in the circle, "Miscue", updated miscue count.
 
-Each shows for 1 s, then Standby/Ready slides in from the left.
+Each shows for 1 s, then Standby slides in from the left. A flick Keep then starts calibration.
 
 ### 7.8 Buttons and animation (RDY-10, BRK-5, TBL-5, UI-6)
 
 | Screen | Up | Select | Down | Back |
 |---|---|---|---|---|
-| Standby, Ready, Error | Setup: next size | Short: setup, next horizontal position. Long: start or stop listening (retry in Error) | Setup: next vertical position | Exit |
-| Table setup | Next size | Next horizontal position | Next vertical position | Return |
-| Break result | Reserved | Keep (Discard) | Miscue | Keep |
+| Standby, Ready, Error | Reserved | Begin / Cancel listening; Retry in Error | Table: open setup unchanged | Stop listening; otherwise exit |
+| Table setup | Next size; hold: previous | Step horizontal; hold: reverse direction | Step vertical; hold: reverse direction | Return |
+| Break result | Reserved | Keep (Discard with "--") | Miscue | Discard |
 | Feedback | — | — | — | — |
 
-Long Up is reserved everywhere. A detected break slides in from the right; every return to
+Long Up is reserved outside table setup. A detected break slides in from the right; every return to
 Standby/Ready slides in from the left; table setup opens with the standard window push. No
 animation runs while a break is being timed.
 
@@ -937,7 +935,8 @@ animation runs while a break is being timed.
 
 Rendered at 2× on the SDK 4.44 emulators by a non-functional prototype with static data. They
 define layout and color roles; the prototype is not in the repository. The implemented screens
-match them; `test/emulator/run.py` captures the real screens on every platform.
+retain that visual baseline, with the v1.2 Discard and direction hints described above;
+`test/emulator/run.py` captures the real screens on every platform.
 - Ready and Calibrating show the real OS Listening indicator.
 - The emery emulator applies display-color correction, so yellow looks pale and orange
   salmon-colored (E-8).
@@ -979,13 +978,13 @@ The settings page is in §9.1.
   focus returns (`app_focus_service`).
 - After the permission is revoked, it shows the permission error and does not retry by itself.
 - After 1 minute in Ready without a break, capture stops and the app returns to Standby. The
-  timer restarts after each break review. `AUTO_STANDBY_S` is a compile-time constant.
+  timer starts each time Ready is entered. `AUTO_STANDBY_S` is a compile-time constant.
 
 ### 8.3 Wrist flick (RDY-3)
 
 `gesture.c` subscribes to shake events while the flick is enabled and a Standby, Calibrating,
-Ready or Error screen is shown. Each event toggles listening. Events on other screens, including
-the vibration on the result screen, are ignored. If field use shows false triggers from cue
+Ready, Error or Break result screen is shown. Status-screen events toggle listening; result-screen
+events keep and re-arm. Events during setup and feedback are ignored. If field use shows false triggers from cue
 strokes (E-10), the setting's default becomes Off.
 
 ### 8.4 Detection feedback (BRK-4)
@@ -1014,7 +1013,7 @@ backlight settings. Capture has already stopped, so the vibration cannot be hear
 | | Excellent at or above (MPH): "Green" | `GOAL_EXC` | Blank |
 | | Fair below (MPH): "Yellow" | `GOAL_FAIR` | Blank |
 | | Poor below (MPH): "Maroon" | `GOAL_POOR` | Blank |
-| Controls | Flick wrist to start and stop listening: "Holding Select always works." | `FLICK` | On |
+| Controls | Flick wrist to start and stop listening: "Pressing Select always works." | `FLICK` | On |
 | | Keep a result automatically after: Never, 1, 5, 10, 15, 30 seconds, 1 minute | `REVIEW_S` | 15 seconds |
 | About | Version, MIT license, © Edward Sandor, repository link, privacy note, "a training aid, not a measuring instrument" | — | — |
 | Credits | Libraries, artwork and references (§13) | — | — |
@@ -1050,7 +1049,12 @@ uses its persisted copy.
 |---|---|---|---|
 | 1 `PERSIST_VERSION` | 1 B | Schema version | First run or migration |
 | 2 `PERSIST_SETTINGS` | ≤ 8 B | Settings (§9.2) | On SETTINGS, if changed |
-| 3 `PERSIST_TABLE` | 3 B | Size, horizontal, vertical | When setup closes, if changed |
+| 3 `PERSIST_TABLE_LEGACY` | 3 B | Previous 9-position horizontal grid | Read only for upgrade |
+| 4 `PERSIST_TABLE` | 3 B | Size, horizontal, vertical | After each setup change |
+
+When key 4 is absent, valid legacy positions from key 3 are loaded with the horizontal index
+doubled, preserving the physical placement. Key 4 takes precedence on subsequent launches.
+Failed table reads and writes are logged; a failed write is not treated as saved.
 
 Audio, results and statistics are never persisted.
 
@@ -1094,8 +1098,8 @@ error. `package.json` declares the permission.
 
 | Item | Measured (SDK 4.44 emulators) |
 |---|---|
-| Code | About 13.5 KB on each platform (`arm-none-eabi-size`) |
-| Static data | 0.25 KB data, 0.3 KB bss; detector state under 256 B |
+| Code | Release text: 14,568 B emery, 14,476 B flint, 14,540 B gabbro (`arm-none-eabi-size`, v1.2) |
+| Static data | 248 B data, 304 B bss; detector state under 256 B |
 | Frame buffer | None; frames are processed in the callback |
 | Heap | Under 2 KB peak, including two ball windows and the table window |
 | Microphone service | About 644 B of the app heap, held from the first capture until exit |
@@ -1162,11 +1166,11 @@ Clay is an npm dependency in `package.json`. No submodules are needed.
 
 | Level | Tooling | Scope | Status |
 |---|---|---|---|
-| Host unit (C) | `make -C test/host`; gcc, no SDK | Detector on synthetic signals (impulse pairs, noise, clipping, discontinuities, re-triggers, calibration); geometry against §6.4; units, rounding, 99 cap; goal bands; ball sequence; landmark rounding | Implemented |
+| Host unit (C) | `make -C test/host`; gcc, no SDK | Detector on synthetic signals (impulse pairs, noise, clipping, discontinuities, re-triggers, calibration); geometry against §6.4; units, rounding, 99 cap; goal bands; ball sequence | Implemented |
 | Audio regression | `make -C test/host corpus` | Detection rate, onset error and reading on labeled WAVs: 15 synthetic fixtures now; recordings with E-1 (`LABELS=`) | Implemented |
 | Phone side | `node test/pkjs/settings.test.js`; `python3 test/pkjs/clay_selftest.py` | SETTINGS conversion and validation; goal unit conversion and order on the Clay page | Implemented |
-| Emulator sanity | `python3 test/emulator/run.py`; `--release-smoke` | Launch; arm; Calibrating to Ready; synthetic breaks show the expected speed; Keep, Miscue, auto-keep; 5–40 mph limits; setup navigation; wrist flick; permission denied and revoked; screenshot colors on all platforms; release build launch and arm | Implemented |
-| Emulator comprehensive | `run.py --tier comprehensive` | Plus Back on a result, goals and solid balls, km/h, every table size at the default and two corner positions, focus loss, flick off | Implemented |
+| Emulator sanity | `python3 test/emulator/run.py`; `--release-smoke` | Launch; reserved Up; Select arms and cancels; Calibrating to Ready; synthetic breaks show the expected speed; Keep, Miscue, Back Discard and auto-keep return to Standby; result flick keeps and re-arms; 5–40 mph limits; Table opens unchanged, holds reverse axes or select previous size, arrows swap sides, cue ball touches the head rail, edits survive relaunch; wrist flick; permission denied and revoked; Back stops listening or exits Standby/Error; screenshot colors on all platforms; release build launch and arm | Implemented |
+| Emulator comprehensive | `run.py --tier comprehensive` | Plus goals and solid balls, km/h, every table size at the default and two corner positions, focus loss, flick off | Implemented |
 | Store screenshots | `python3 test/emulator/store_screenshots.py` | Four screens per platform from a fixed state | Implemented |
 
 - **Audio sources.** Synthetic WAV fixtures from a committed generator with fixed seeds;
@@ -1273,7 +1277,7 @@ No product decisions are open. These items need measurement or data:
 |---|---|
 | Snooker, carom and regional tables | Table dimensions in `table_geometry`; rack drawing per game |
 | Long-term statistics and export | `session.c` persistence; a phone-side history |
-| Multiple players or coach mode | Session keyed by player; Up and long Up are reserved |
+| Multiple players or coach mode | Session keyed by player; requires a new navigation design |
 | Watch-position detection from the accelerometer | Optional core module (§6.6) |
 | Configurable auto-standby | One Clay select and one SETTINGS key |
 | Other devices | The portable core (§4.3) |

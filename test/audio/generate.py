@@ -33,11 +33,11 @@ def travel_m(size, hpos, vpos):
     """Independent float implementation of DESIGN.md §6.4."""
     length, width = TABLES[size]
     r = BALL_IN / 2
-    x = -width / 2 + hpos * width / 8
+    x = -width / 2 + hpos * width / 16
     y = length / 2 + vpos * length / 32
     if hpos == 0:
         x += r
-    elif hpos == 8:
+    elif hpos == 16:
         x -= r
     if vpos == 8:
         y -= r
@@ -114,21 +114,21 @@ def write_wav(path, samples):
 
 # name, size, hpos, vpos, mph, expected, options
 FIXTURES = [
-    ("clean-8ft-25mph", 1, 4, 0, 25, "break", {}),
-    ("clean-7ft-12mph", 0, 4, 0, 12, "break", {}),
+    ("clean-8ft-25mph", 1, 8, 0, 25, "break", {}),
+    ("clean-7ft-12mph", 0, 8, 0, 12, "break", {}),
     ("clean-9ft-33mph-corner", 3, 0, 8, 33, "break", {}),
-    ("clean-8-5ft-18mph-right", 2, 7, 3, 18, "break", {}),
-    ("slow-8ft-6mph", 1, 4, 0, 6, "break", {}),
-    ("noisy-8ft-20mph", 1, 4, 0, 20, "break", {"noise": 250, "babble": 400}),
-    ("hum-8ft-25mph", 1, 4, 0, 25, "break", {"hum": 6000}),
-    ("clipped-8ft-30mph", 1, 4, 0, 30, "break", {"gain": 6.0}),
-    ("clatter-8ft-22mph", 1, 4, 0, 22, "break", {"clatter_ms": (8, 31)}),
-    ("distractor-8ft-25mph", 1, 4, 0, 25, "break", {"distractor_s": 0.95}),
-    ("drop-8ft-25mph", 1, 4, 0, 25, "indeterminate", {"drop_after_ms": 40}),
-    ("too-slow-8ft-3mph", 1, 4, 0, 3, "none", {}),
-    ("too-fast-8ft-50mph", 1, 4, 0, 50, "none", {}),
-    ("single-impulse", 1, 4, 0, 25, "none", {"single": True}),
-    ("silence", 1, 4, 0, 25, "none", {"silent": True}),
+    ("clean-8-5ft-18mph-right", 2, 14, 3, 18, "break", {}),
+    ("slow-8ft-6mph", 1, 8, 0, 6, "break", {}),
+    ("noisy-8ft-20mph", 1, 8, 0, 20, "break", {"noise": 250, "babble": 400}),
+    ("hum-8ft-25mph", 1, 8, 0, 25, "break", {"hum": 6000}),
+    ("clipped-8ft-30mph", 1, 8, 0, 30, "break", {"gain": 6.0}),
+    ("clatter-8ft-22mph", 1, 8, 0, 22, "break", {"clatter_ms": (8, 31)}),
+    ("distractor-8ft-25mph", 1, 8, 0, 25, "break", {"distractor_s": 0.95}),
+    ("drop-8ft-25mph", 1, 8, 0, 25, "indeterminate", {"drop_after_ms": 40}),
+    ("too-slow-8ft-3mph", 1, 8, 0, 3, "none", {}),
+    ("too-fast-8ft-50mph", 1, 8, 0, 50, "none", {}),
+    ("single-impulse", 1, 8, 0, 25, "none", {"single": True}),
+    ("silence", 1, 8, 0, 25, "none", {"silent": True}),
 ]
 
 

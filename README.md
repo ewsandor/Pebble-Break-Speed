@@ -40,15 +40,25 @@ More screens for every platform are in [DESIGN.md §7.9](DESIGN.md#79-mockups).
 
 | Button | Ready / Standby screen | Break result | Table setup |
 |---|---|---|---|
-| Up | Table size (7, 8, 8½, 9 ft) | — | Table size |
-| Select | Cue ball left–right (hold: start/stop listening) | Keep | Cue ball left–right |
-| Down | Cue ball distance from the head string | Miscue | Cue ball distance from the head string |
-| Back | Exit | Keep and return | Return |
+| Up | Reserved | Reserved | Next size (hold: previous) |
+| Select | Begin / Cancel listening | Keep | Move left–right (hold: reverse direction) |
+| Down | Table: open setup | Miscue | Move toward/away from head rail (hold: reverse direction) |
+| Back | Stop listening; otherwise exit | Discard and return | Return |
 
-Start listening by flicking your wrist or holding Select. Place the cue ball on the position
+Start listening by flicking your wrist or pressing Select. Place the cue ball on the position
 shown, then break. The result appears with a short vibration; press Select to keep it or Down
-to mark a miscue. Kept breaks form the session average, high and low; miscues are counted
-separately. The app stops listening after a minute without a break.
+to mark a miscue, or Back to discard an incidental detection without changing any counts.
+Ordinary result exits return to Standby for reracking. A wrist flick on the result keeps it
+and starts listening again through calibration. Kept breaks form the session average, high
+and low; miscues are counted separately. The app stops listening after a minute without a break.
+
+Opening table setup does not change it. Horizontal placement has 17 positions and vertical
+placement has 9, with matching physical step sizes. Hold Select or Down to flip its direction
+without moving; arrows move to the corresponding side of the cue ball and show the direction
+used by subsequent short presses.
+The last vertical position touches the head rail. Directions are
+remembered during the launch. Table size and placement are saved after each change and retained
+across launches, including when upgrading from the coarser horizontal grid.
 
 Wear the watch yourself while breaking. The app corrects for where the shooter's watch hears
 the two impacts; a watch worn by an observer reads high, by up to about 2 mph at 25 mph when

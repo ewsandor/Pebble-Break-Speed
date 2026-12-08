@@ -37,7 +37,8 @@ grep -v "PHONESIM\|N/A%" /tmp/bs-emery.log | tail
 The debug build logs every state change and event, never audio (MEA-2). Useful lines:
 `table size=S h=H v=V` (launch), `state <State>`, `capture start <result>, window <lo>-<hi>
 samples`, `result speed N` / `result -- 0`, `kept`, `miscue`, `auto keep`,
-`setup size=S h=H v=V`, `table saved`, `settings units=...`, `focus 0|1`,
+`setup opened size=S h=H v=V` (no edit), `setup size=S h=H v=V`, `table saved`,
+`review closed standby|rearm`, `setup horizontal|vertical direction=1|-1`, `settings units=...`, `focus 0|1`,
 `capture stopped, reason R` (0 focus lost, 1 interrupted, 2 permission revoked),
 `microphone start failed: N` (6 = permission denied). The release build logs errors only.
 
@@ -45,8 +46,9 @@ samples`, `result speed N` / `result -- 0`, `kept`, `miscue`, `auto keep`,
 
 ```sh
 E="--emulator emery --vnc"
-pebble emu-button $E click select --duration 1000        # long Select: start/stop listening
-pebble emu-button $E click up                            # opens table setup, next size
+pebble emu-button $E click select                        # Begin / Cancel listening
+pebble emu-button $E click down                          # Table: opens setup unchanged
+pebble emu-button $E click select --duration 1000        # in setup: flip horizontal direction only
 pebble emu-tap $E --direction x+                         # wrist flick (SDK shake event)
 pebble emu-mic $E --file build/host-tests/audio/clean-8ft-25mph.wav   # a synthetic break
 pebble emu-permission $E WatchMicrophone --deny          # or --grant, --reset
@@ -65,6 +67,11 @@ pebble emu-time-format $E --format 12h
 - **Fixtures** come from `make -C test/host fixtures` (in `build/host-tests/audio/`) or
   `python3 test/audio/generate.py --out DIR --single SIZE HPOS VPOS MPH` for any table setup.
   The table setup in the app must match the fixture's geometry.
+  Horizontal indices are 0–16 (center 8); vertical indices are 0–8 (head string 0).
+  Ordinary Keep, Miscue, Discard and auto-keep return to Standby. Arm before the next fixture,
+  or use a result-screen tap to keep and re-arm. Setup edits are saved immediately.
+  Back discards a result; in Ready it stops listening, and in Standby/Error it exits.
+  Up on status screens is reserved. Setup arrows move with the cue ball.
 
 ## Test runners
 

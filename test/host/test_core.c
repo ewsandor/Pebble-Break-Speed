@@ -41,13 +41,21 @@ static void test_geometry(void) {
     CHECK(fabs(d - DEFAULT_IN[size]) <= 0.08, "size %d default %.2f in", size, d);
     double l = prv_travel_in(size, 0, 8);
     CHECK(fabs(l - LONGEST_IN[size]) <= 0.08, "size %d longest %.2f in", size, l);
-    CHECK(fabs(prv_travel_in(size, 8, 8) - l) < 0.05, "size %d mirror", size);
+    CHECK(fabs(prv_travel_in(size, 16, 8) - l) < 0.05, "size %d mirror", size);
     /* Travel grows monotonically toward the head rail and toward either side rail. */
-    for (uint8_t v = 1; v < TABLE_POS_COUNT; v++) {
-      CHECK(prv_travel_in(size, 4, v) > prv_travel_in(size, 4, v - 1), "size %d v %d", size, v);
+    for (uint8_t v = 1; v < TABLE_VPOS_COUNT; v++) {
+      CHECK(prv_travel_in(size, 8, v) > prv_travel_in(size, 8, v - 1), "size %d v %d", size, v);
     }
-    for (uint8_t h = 1; h <= 4; h++) {
+    for (uint8_t h = 1; h <= 8; h++) {
       CHECK(prv_travel_in(size, h, 0) < prv_travel_in(size, h - 1, 0), "size %d h %d", size, h);
+    }
+    TableDimensions dim = geo_dimensions(size);
+    for (uint8_t h = 1; h < 16; h++) {
+      double x = -dim.width_cin / 200.0 + h * dim.width_cin / 1600.0;
+      double y = dim.length_cin / 200.0;
+      double expected = hypot(x, y) - 2.25;
+      CHECK(fabs(prv_travel_in(size, h, 0) - expected) < 0.03,
+            "size %d quarter-diamond h %d", size, h);
     }
   }
   /* Propagation on the default 8-ft table: about 3.1 ms. */
@@ -55,22 +63,13 @@ static void test_geometry(void) {
   BreakGeometry g = geo_compute(&s);
   CHECK(g.propagation_us >= 3050 && g.propagation_us <= 3150, "propagation %u us",
         (unsigned)g.propagation_us);
-  CHECK(s.size == TABLE_8FT && s.hpos == 4 && s.vpos == 0, "default setup");
+  CHECK(s.size == TABLE_8FT && s.hpos == 8 && s.vpos == 0, "default setup");
 
-  TableSetup bad = {9, 12, 200};
+  TableSetup bad = {9, 17, 200};
   CHECK(!geo_validate(&bad), "invalid setup reported");
-  CHECK(bad.size == TABLE_8FT && bad.hpos == 4 && bad.vpos == 0, "invalid setup clamped");
-  TableSetup good = {TABLE_9FT, 8, 8};
+  CHECK(bad.size == TABLE_8FT && bad.hpos == 8 && bad.vpos == 0, "invalid setup clamped");
+  TableSetup good = {TABLE_9FT, 16, 8};
   CHECK(geo_validate(&good) && good.size == TABLE_9FT, "valid setup kept");
-}
-
-static void test_landmarks(void) {
-  static const char H[] = "LLLCCCRRR";
-  static const char V[] = "HHHDDDRRR";
-  for (uint8_t p = 0; p < TABLE_POS_COUNT; p++) {
-    CHECK(geo_hint_horizontal(p) == H[p], "h %d -> %c", p, geo_hint_horizontal(p));
-    CHECK(geo_hint_vertical(p) == V[p], "v %d -> %c", p, geo_hint_vertical(p));
-  }
 }
 
 /* ------------------------------------------------------------------ speed */
@@ -323,7 +322,6 @@ static void test_detector(void) {
 
 int main(void) {
   test_geometry();
-  test_landmarks();
   test_speed();
   test_goals_and_balls();
   test_detector();

@@ -7,6 +7,6 @@ typedef void (*TableClosedHandler)(void);
 
 typedef enum { TABLE_CHANGE_SIZE, TABLE_CHANGE_HORIZONTAL, TABLE_CHANGE_VERTICAL } TableChange;
 
-/* Pushes the setup window and applies the first change. The window returns after 5 s
+/* Pushes setup without changing it. The window returns after 5 s
  * without a press, or on Back, saves the setup if it changed and calls on_closed. */
-void table_window_open(TableChange first, TableClosedHandler on_closed);
+void table_window_open(TableClosedHandler on_closed);

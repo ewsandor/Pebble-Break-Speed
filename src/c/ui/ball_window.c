@@ -121,12 +121,20 @@ static void prv_draw_ball(GContext *ctx, const BallLayout *l, const BallModel *m
   GFont bold = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
   prv_text(ctx, s_clock, bold, 0, w, l->clock_cy, 18, GTextAlignmentCenter, ink);
   int text_w = w - 2 * l->margin;
+  int back_x = l->round ? w - l->up_right : l->margin;
+  int back_width = 0;
+  if (m->back_hint) {
+    back_width = prv_text_size(m->back_hint, bold).w;
+    prv_text(ctx, m->back_hint, bold, back_x, back_width, l->up_cy, 18, GTextAlignmentLeft, ink);
+  }
   const char *below = NULL;
   const char *bottom = m->bottom[0] ? m->bottom : NULL;
   if (l->round) {
     if (m->top[0]) {
-      prv_text(ctx, m->top, prv_fit(m->top, text_w, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14), 0, w,
-               l->top_cy, 18, GTextAlignmentCenter, ink);
+      int x = m->back_hint ? back_x + back_width + l->gap : 0;
+      int width = m->back_hint ? l->up_right - x : w;
+      prv_text(ctx, m->top, prv_fit(m->top, width, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14),
+               x, width, l->top_cy, 18, GTextAlignmentCenter, ink);
     }
     if (m->up_hint) {
       prv_text(ctx, m->up_hint, bold, 0, l->up_right, l->up_cy, 18, GTextAlignmentRight, ink);
@@ -142,7 +150,8 @@ static void prv_draw_ball(GContext *ctx, const BallLayout *l, const BallModel *m
     }
   } else {
     /* Rect: the info line sits above the stripe, left-aligned beside the Up hint. */
-    int info_w = text_w;
+    int info_x = m->back_hint ? back_x + back_width + l->gap : l->margin;
+    int info_w = w - l->margin - info_x;
     if (m->up_hint) {
       prv_text(ctx, m->up_hint, bold, 0, l->up_right, l->up_cy, 18, GTextAlignmentRight, ink);
       info_w -= prv_text_size(m->up_hint, bold).w + 2 * l->gap;
@@ -150,7 +159,8 @@ static void prv_draw_ball(GContext *ctx, const BallLayout *l, const BallModel *m
     const char *info = m->top[0] ? m->top : (m->info[0] ? m->info : NULL);
     if (info) {
       prv_text(ctx, info, prv_fit(info, info_w, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14),
-               l->margin, info_w, l->info_cy, 18, GTextAlignmentLeft, ink);
+               info_x, info_w, l->info_cy, 18,
+               m->back_hint ? GTextAlignmentRight : GTextAlignmentLeft, ink);
     }
   }
   if (m->down_hint) {

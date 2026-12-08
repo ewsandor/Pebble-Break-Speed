@@ -23,6 +23,8 @@ if not browser:
     sys.exit("No Chromium or Chrome found")
 dom = subprocess.run([browser, "--headless=new", "--no-sandbox", "--virtual-time-budget=3000",
                       "--dump-dom", str(page)], capture_output=True, text=True, timeout=120).stdout
+if "Pressing Select always works." not in dom or "Holding Select always works." in dom:
+    sys.exit("The Select control description is missing or outdated")
 match = re.search(r"<title>SELFTEST (\{.*?\})</title>", dom)
 if not match:
     sys.exit("The Clay self-test did not run; open the page in a browser to debug")

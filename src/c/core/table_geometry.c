@@ -15,11 +15,11 @@ int geo_validate(TableSetup *setup) {
     setup->size = def.size;
     valid = 0;
   }
-  if (setup->hpos >= TABLE_POS_COUNT) {
+  if (setup->hpos >= TABLE_HPOS_COUNT) {
     setup->hpos = def.hpos;
     valid = 0;
   }
-  if (setup->vpos >= TABLE_POS_COUNT) {
+  if (setup->vpos >= TABLE_VPOS_COUNT) {
     setup->vpos = def.vpos;
     valid = 0;
   }
@@ -52,21 +52,21 @@ BreakGeometry geo_compute(const TableSetup *in) {
   TableSetup s = *in;
   geo_validate(&s);
   TableDimensions dim = DIMENSIONS[s.size];
-  /* Work in 1/3200 inch so the eighths of the width and 32nds of the length are exact. */
+  /* Work in 1/3200 inch so the 16ths of the width and 32nds of the length are exact. */
   const int64_t scale = 32;
   int64_t length = (int64_t)dim.length_cin * scale;
   int64_t width = (int64_t)dim.width_cin * scale;
   int64_t radius = (int64_t)TABLE_BALL_DIAMETER_CIN * scale / 2;
 
   /* Origin at the foot spot; the head string is half the length away. */
-  int64_t x = -width / 2 + (int64_t)s.hpos * width / 8;
+  int64_t x = -width / 2 + (int64_t)s.hpos * width / 16;
   int64_t y = length / 2 + (int64_t)s.vpos * length / 32;
   if (s.hpos == 0) {
     x += radius;  /* frozen to the cushion */
-  } else if (s.hpos == TABLE_POS_COUNT - 1) {
+  } else if (s.hpos == TABLE_HPOS_COUNT - 1) {
     x -= radius;
   }
-  if (s.vpos == TABLE_POS_COUNT - 1) {
+  if (s.vpos == TABLE_VPOS_COUNT - 1) {
     y -= radius;
   }
   int64_t centers = (int64_t)prv_isqrt((uint64_t)(x * x + y * y));
@@ -76,19 +76,4 @@ BreakGeometry geo_compute(const TableSetup *in) {
   uint32_t propagation_us =
       (uint32_t)(((uint64_t)travel_mm * 1000000u + SPEED_OF_SOUND_MM_S / 2) / SPEED_OF_SOUND_MM_S);
   return (BreakGeometry){travel_mm, propagation_us};
-}
-
-/* Nearest landmark; exact halves go to the head string or rail (RDY-5). */
-char geo_hint_horizontal(uint8_t hpos) {
-  if (hpos <= 2) {
-    return 'L';
-  }
-  return hpos >= 6 ? 'R' : 'C';
-}
-
-char geo_hint_vertical(uint8_t vpos) {
-  if (vpos <= 2) {
-    return 'H';
-  }
-  return vpos >= 6 ? 'R' : 'D';
 }
