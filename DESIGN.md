@@ -1208,7 +1208,7 @@ Workflows pin pebble-tool 5.3.0 and SDK 4.44 through `.github/actions/setup-pebb
 ### 14.4 Build variants (INF-4)
 
 ```bash
-pebble build                    # release: build/pebble-break-speed.pbw
+pebble build                    # release: build/break-speed.pbw
 pebble build -- --mode=debug    # debug:   build/break-speed-debug.pbw
 ```
 

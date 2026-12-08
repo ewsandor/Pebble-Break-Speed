@@ -574,7 +574,7 @@ class Suite:
 
 def release_smoke(platform, out):
     """Installs the release build and checks Standby, then Ready, by screenshot colors."""
-    pbw = ROOT / "build/pebble-break-speed.pbw"
+    pbw = ROOT / "build/break-speed.pbw"
     with zipfile.ZipFile(pbw) as archive:
         info = json.loads(archive.read("appinfo.json"))
     emu = Emulator(platform, out, info["appKeys"], info["uuid"])
@@ -611,7 +611,7 @@ def main():
     parser.add_argument("--no-build", action="store_true", help="reuse build/ as it is")
     parser.add_argument("--keep", action="store_true", help="leave the emulators running")
     parser.add_argument("--release-smoke", action="store_true",
-                        help="smoke-test build/pebble-break-speed.pbw instead of the debug suite")
+                        help="smoke-test build/break-speed.pbw instead of the debug suite")
     parser.add_argument("--out", type=Path, default=ROOT / "build/emulator-tests")
     args = parser.parse_args()
     platforms = args.platform or project["pebble"]["targetPlatforms"]
