@@ -12,7 +12,7 @@ a required tool is actually missing. Run `npm ci` once for Clay.
 ## Builds
 
 ```sh
-pebble build                    # release: build/pebble-break-speed.pbw
+pebble build                    # release: build/break-speed.pbw
 pebble build -- --mode=debug    # debug:   build/break-speed-debug.pbw ("Break Speed Debug")
 ```
 

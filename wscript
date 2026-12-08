@@ -14,6 +14,7 @@ DEBUG_UUID = 'ca45738d-d925-4a21-926a-4f23dd10ba4d'
 def apply_build_variant(ctx):
     mode = getattr(ctx.options, 'mode', 'release')
     if mode == 'release':
+        ctx.env.BUNDLE_NAME = 'break-speed.pbw'
         return
 
     for env in [ctx.env] + list(ctx.all_envs.values()):

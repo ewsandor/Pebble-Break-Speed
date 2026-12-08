@@ -76,7 +76,7 @@ phone or the internet.
 ## Building
 
 ```sh
-pebble build                     # release: build/pebble-break-speed.pbw
+pebble build                     # release: build/break-speed.pbw
 pebble build -- --mode=debug     # debug, separate app ID: build/break-speed-debug.pbw
 pebble install --emulator emery
 ```
