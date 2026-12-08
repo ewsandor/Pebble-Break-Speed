@@ -147,10 +147,37 @@ class Emulator:
         got = self.color_at(path, x, top + sh - 3)
         if got != stripe:
             raise Failure(f"{path.name}: stripe is {got}, expected {stripe}")
-        bx, by = (w // 2, 6) if self.platform == "gabbro" else (3, top // 2)
+        bx, by = (w // 2, 6) if self.platform == "gabbro" else (3, 6)
         got = self.color_at(path, bx, by)
         if got != background:
             raise Failure(f"{path.name}: background is {got}, expected {background}")
+
+    def check_button_hint_center(self, path, button, light):
+        """Check that a rendered button hint is centered on its platform's screen-row target."""
+        image = pngread.read(path)
+        w, h = SIZES[self.platform]
+        if button == "down":
+            target = h * (3 if self.platform == "gabbro" else 5) // (
+                4 if self.platform == "gabbro" else 6
+            )
+            x0 = w * 7 // 10
+            x1 = w if self.platform != "gabbro" else int(
+                w / 2 + ((w / 2) ** 2 - (target - h / 2) ** 2) ** 0.5
+            )
+        else:
+            target = h // 2
+            x0, x1 = 0, w * 3 // 10
+        pixels = [
+            (x, y)
+            for y in range(max(0, target - 12), min(h, target + 13))
+            for x in range(x0, x1)
+            if (min(image.pixel(x, y)) > 220 if light else max(image.pixel(x, y)) < 80)
+        ]
+        if len(pixels) < 8:
+            raise Failure(f"{path.name}: no {button} hint ink near y={target}")
+        center = sum(y for _, y in pixels) / len(pixels)
+        if abs(center - target) > 6:
+            raise Failure(f"{path.name}: {button} hint center y={center:.1f}, expected {target}")
 
     def set_table(self, size, hpos, vpos):
         """Moves the table setup to the target with the setup buttons, correcting from the
@@ -297,12 +324,16 @@ class Suite:
         def _():
             self.listen()
             time.sleep(4)  # let the Listening indicator shrink
-            e.check_ball(e.screenshot("ready"), "green")
+            path = e.screenshot("ready")
+            e.check_ball(path, "green")
+            e.check_button_hint_center(path, "down", light=False)
 
         @case("break, Keep: 25 mph, blue stripe (10 ball)")
         def _():
             self.play_break(AUDIO / "clean-8ft-25mph.wav", 25)
-            e.check_ball(e.screenshot("result-25"), "blue")
+            path = e.screenshot("result-25")
+            e.check_ball(path, "blue")
+            e.check_button_hint_center(path, "back", light=True)
             e.button("select")
             e.wait(r"kept \d+ mm/s")
             e.wait(r"review closed standby", timeout=10)
@@ -489,7 +520,9 @@ class Suite:
             e.settings(GOAL_EXC=25, GOAL_FAIR=18, GOAL_POOR=12)
             self.play_break(AUDIO / "noisy-8ft-20mph.wav", 20)
             # 20 is the 5 ball: a solid orange screen with the Average label.
-            e.check_ball(e.screenshot("result-average-solid"), "orange", background="orange")
+            path = e.screenshot("result-average-solid")
+            e.check_ball(path, "orange", background="orange")
+            e.check_button_hint_center(path, "back", light=e.platform == "flint")
             e.button("select")
             e.wait(r"review closed standby", timeout=10)
             self.listen()

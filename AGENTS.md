@@ -90,10 +90,10 @@ pebble emu-mic --emulator emery --vnc --file build/host-tests/audio/clean-8ft-25
 pebble emu-permission --emulator emery --vnc WatchMicrophone --deny     # --grant / --reset
 ```
 
-- The OS Listening indicator covers the bottom of the screen while the mic is on (emery
-  38 px, flint 30 px, gabbro dome ~36 px). Nothing that must stay visible while listening goes
-  there; `src/c/ui/layout.c` holds the layout.
-  On rect displays it shrinks to a corner square after 3 s; wait about 4 s before a screenshot.
+- The OS Listening indicator initially covers the bottom of the screen while the mic is on
+  (emery 38 px, flint 30 px, gabbro dome ~36 px). On rectangular displays it shrinks to a
+  bottom-left corner square after 3 s; the Down hint stays on the right, clear of the icon.
+  `src/c/ui/layout.c` holds the layout. Wait about 4 s before a screenshot.
 - Emulator audio tests check the software path only. They are not acoustic or accuracy
   evidence (DESIGN.md §14.2).
 - Never transmit, persist or log raw audio, including in debug builds (DESIGN.md MEA-2).

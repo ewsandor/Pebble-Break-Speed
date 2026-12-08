@@ -136,7 +136,7 @@ These requirements supersede [docs/historical/REQUIREMENTS.md](docs/historical/R
 | UI-1 | The interface shall adapt to each supported display. | §7.2 |
 | UI-2 | The primary screens are Standby/Ready, Break result and Table setup. Kept and Miscue feedback and error states use the Standby/Ready layout. | §7.3–§7.7 |
 | UI-3 | Standby/Ready, Break result and feedback screens shall use a billiard-ball style: a colored stripe, 3/8 of the display height, centered vertically on the display and the Select button, with white above and below. On round displays the whole screen is the ball. A break result may be a solid ball instead (BRK-3). Only the large letter or number is inside the center circle, in Bitham 42 Bold (Bitham 30 Black on flint). | §7.1, §7.2 |
-| UI-4 | No content shall be placed in the Listening-indicator region while the microphone is on. The indicator may cover the bottom white space; the stripe does not move when the microphone starts or stops. | §3.3, §7.2 |
+| UI-4 | The stripe shall not move when the microphone starts or stops. On rectangular displays the initial Listening-indicator banner may briefly cover the Down hint; after it shrinks, the hint shall not overlap the corner icon. On gabbro no content shall occupy the dome. | §3.3, §7.2 |
 | UI-5 | Colors shall come from the pool-ball palette, with the roles in §7.1. Black-and-white displays use a black stripe. | §7.1 |
 | UI-6 | A detected break shall slide in from the right. Every return to Standby/Ready shall slide in from the left. | §7.8 |
 | UI-7 | System fonts and Pebble system iconography shall be used where appropriate. | §7.2, §13.2 |
@@ -815,20 +815,30 @@ On flint every ball is a black stripe with white text. Final shades are tuned on
 ### 7.2 Layout (UI-1, UI-3, UI-4, HW-4)
 
 **Rectangular (emery, flint).** The stripe is 3/8 of the display height, centered on the
-display and the Select button. While listening, the Listening indicator covers the lower part
-of the bottom section; only text shown with the microphone off is placed there.
+display and the Select button. Pebble's [hardware overview](https://developer.repebble.com/guides/tools-and-resources/hardware-information/)
+gives display sizes of 1.5 in at 200×228 px (emery) and 1.26 in at 144×168 px (flint); the
+[button guide](https://help.repebble.com/en/articles/14489701-pebbleos-overview) places Up,
+Select and Down at the top, middle and bottom of the right side. Their approximate screen-row
+centers are 1/6, 1/2 and 5/6 of display height: emery y=38, 114 and 190; flint y=28, 84 and 140.
+The Back button is at the vertical center (y=114 and 84 respectively). The Listening indicator
+may cover the Down hint while its initial banner is visible; the hint remains right-aligned, away
+from the bottom-left corner icon after the banner shrinks.
 
 | Section | emery (px) | flint (px) | Content | Button |
 |---|---|---|---|---|
 | Top | 71 | 52 | Clock, centered; below it the info line, left-aligned, with the Up hint right-aligned on the same row | Up |
 | Stripe | 85 | 63 | Label (left); circle with the glyph; Select hint (right); unit (right of the circle, low) | Select |
-| Bottom | 72 | 53 | Down hint, right-aligned, above the indicator region | Down |
-| Indicator region (bottom of the Bottom section) | 38 | 30 | Microphone on: the OS indicator only. Off: the bottom line (instruction, error guidance or session count), centered | — |
+| Bottom | 72 | 53 | Down hint, right-aligned at the physical button center; the hint may be briefly covered by the initial Listening banner | Down |
+| Indicator region (bottom of the Bottom section) | 38 | 30 | Microphone on: the corner icon after the banner shrinks. Off: the bottom line (instruction, error guidance or session count), centered | — |
 
 **Round (gabbro).** The whole display is the ball. The sections use the full 260 px (81, 97 and
-82 px), so the stripe is centered on the display and the Select button. Hints are inset to stay
-inside the circle. The last speed and error text sit below the stripe rather than above it, and
-bottom text stays above the dome.
+82 px), so the stripe is centered on the display and the Select button. Pebble's
+[hardware overview](https://developer.repebble.com/guides/tools-and-resources/hardware-information/)
+lists a 1.3 in, 260×260 px display. Up, Select and Down hint centers are y=65, 130 and 195; the
+left Back hint is centered at y=130. Hints are inset to stay inside the circle. When a result
+has both a Back hint and a quality label, the label shares the upper statistics row so the Back
+hint can remain centered beside its physical button. The last speed and error text sit below the
+stripe rather than above it, and bottom text stays above the dome.
 
 **Fonts:**
 
@@ -1169,7 +1179,7 @@ Clay is an npm dependency in `package.json`. No submodules are needed.
 | Host unit (C) | `make -C test/host`; gcc, no SDK | Detector on synthetic signals (impulse pairs, noise, clipping, discontinuities, re-triggers, calibration); geometry against §6.4; units, rounding, 99 cap; goal bands; ball sequence | Implemented |
 | Audio regression | `make -C test/host corpus` | Detection rate, onset error and reading on labeled WAVs: 15 synthetic fixtures now; recordings with E-1 (`LABELS=`) | Implemented |
 | Phone side | `node test/pkjs/settings.test.js`; `python3 test/pkjs/clay_selftest.py` | SETTINGS conversion and validation; goal unit conversion and order on the Clay page | Implemented |
-| Emulator sanity | `python3 test/emulator/run.py`; `--release-smoke` | Launch; reserved Up; Select arms and cancels; Calibrating to Ready; synthetic breaks show the expected speed; Keep, Miscue, Back Discard and auto-keep return to Standby; result flick keeps and re-arms; 5–40 mph limits; Table opens unchanged, holds reverse axes or select previous size, arrows swap sides, cue ball touches the head rail, edits survive relaunch; wrist flick; permission denied and revoked; Back stops listening or exits Standby/Error; screenshot colors on all platforms; release build launch and arm | Implemented |
+| Emulator sanity | `python3 test/emulator/run.py`; `--release-smoke` | Launch; reserved Up; Select arms and cancels; Calibrating to Ready; physical-button hint alignment; synthetic breaks show the expected speed; Keep, Miscue, Back Discard and auto-keep return to Standby; result flick keeps and re-arms; 5–40 mph limits; Table opens unchanged, holds reverse axes or select previous size, arrows swap sides, cue ball touches the head rail, edits survive relaunch; wrist flick; permission denied and revoked; Back stops listening or exits Standby/Error; screenshot colors on all platforms; release build launch and arm | Implemented |
 | Emulator comprehensive | `run.py --tier comprehensive` | Plus goals and solid balls, km/h, every table size at the default and two corner positions, focus loss, flick off | Implemented |
 | Store screenshots | `python3 test/emulator/store_screenshots.py` | Four screens per platform from a fixed state | Implemented |
 

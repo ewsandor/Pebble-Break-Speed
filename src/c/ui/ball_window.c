@@ -102,16 +102,16 @@ static void prv_draw_ball(GContext *ctx, const BallLayout *l, const BallModel *m
   }
 
   if (m->label) {
-    prv_side_label(ctx, m->label, m->label_short, l->margin, c.x - r - l->margin - l->gap, c.y,
-                   GTextAlignmentCenter, on_color);
+    if (!m->back_hint) {
+      prv_side_label(ctx, m->label, m->label_short, l->margin,
+                     c.x - r - l->margin - l->gap, c.y, GTextAlignmentCenter, on_color);
+    }
   }
   int rx = c.x + r + l->gap;
   int w = l->stripe.size.w;
   if (m->select_hint) {
-    /* Small screens lift the hint so it clears the unit. */
-    int cy = (m->unit && l->small) ? c.y - l->stripe.size.h / 8 : c.y;
-    prv_side_label(ctx, m->select_hint, NULL, rx, w - l->margin - rx, cy, GTextAlignmentRight,
-                   on_color);
+    prv_side_label(ctx, m->select_hint, NULL, rx, w - l->margin - rx, c.y,
+                   GTextAlignmentRight, on_color);
   }
   if (m->unit) {
     prv_text(ctx, m->unit, fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD), rx, 40, c.y + r - 7,
@@ -121,20 +121,41 @@ static void prv_draw_ball(GContext *ctx, const BallLayout *l, const BallModel *m
   GFont bold = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
   prv_text(ctx, s_clock, bold, 0, w, l->clock_cy, 18, GTextAlignmentCenter, ink);
   int text_w = w - 2 * l->margin;
-  int back_x = l->round ? w - l->up_right : l->margin;
-  int back_width = 0;
+  int result_label_width = 0;
+  if (m->back_hint && m->label) {
+    GFont label_font = bold;
+    result_label_width = prv_text_size(m->label, label_font).w;
+    if (result_label_width > text_w / 3) {
+      label_font = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+      result_label_width = prv_text_size(m->label, label_font).w;
+    }
+    if (result_label_width > text_w / 3 && m->label_short) {
+      result_label_width = prv_text_size(m->label_short, label_font).w;
+    }
+    if (result_label_width > text_w / 3) {
+      result_label_width = text_w / 3;
+    }
+    prv_side_label(ctx, m->label, m->label_short, l->margin, result_label_width,
+                   l->round ? l->top_cy : l->info_cy, GTextAlignmentLeft, ink);
+  }
   if (m->back_hint) {
-    back_width = prv_text_size(m->back_hint, bold).w;
-    prv_text(ctx, m->back_hint, bold, back_x, back_width, l->up_cy, 18, GTextAlignmentLeft, ink);
+    int back_w = c.x - r - l->margin - l->gap;
+    prv_side_label(ctx, m->back_hint, NULL, l->margin, back_w, c.y, GTextAlignmentCenter,
+                   on_color);
   }
   const char *below = NULL;
   const char *bottom = m->bottom[0] ? m->bottom : NULL;
   if (l->round) {
     if (m->top[0]) {
-      int x = m->back_hint ? back_x + back_width + l->gap : 0;
-      int width = m->back_hint ? l->up_right - x : w;
+      int x = 0;
+      int width = w;
+      if (result_label_width) {
+        x = l->margin + result_label_width + l->gap;
+        width = l->up_right - x;
+      }
       prv_text(ctx, m->top, prv_fit(m->top, width, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14),
-               x, width, l->top_cy, 18, GTextAlignmentCenter, ink);
+               x, width, l->top_cy, 18, m->back_hint ? GTextAlignmentRight : GTextAlignmentCenter,
+               ink);
     }
     if (m->up_hint) {
       prv_text(ctx, m->up_hint, bold, 0, l->up_right, l->up_cy, 18, GTextAlignmentRight, ink);
@@ -149,17 +170,22 @@ static void prv_draw_ball(GContext *ctx, const BallLayout *l, const BallModel *m
                l->info_cy, 18, GTextAlignmentCenter, ink);
     }
   } else {
-    /* Rect: the info line sits above the stripe, left-aligned beside the Up hint. */
-    int info_x = m->back_hint ? back_x + back_width + l->gap : l->margin;
-    int info_w = w - l->margin - info_x;
+    /* Rect: the info line sits above the stripe, sharing the row with Up or the result label. */
+    int info_x = l->margin;
+    int info_w = w - 2 * l->margin;
     if (m->up_hint) {
       prv_text(ctx, m->up_hint, bold, 0, l->up_right, l->up_cy, 18, GTextAlignmentRight, ink);
       info_w -= prv_text_size(m->up_hint, bold).w + 2 * l->gap;
+      info_x += prv_text_size(m->up_hint, bold).w + 2 * l->gap;
     }
     const char *info = m->top[0] ? m->top : (m->info[0] ? m->info : NULL);
     if (info) {
-      prv_text(ctx, info, prv_fit(info, info_w, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14),
-               info_x, info_w, l->info_cy, 18,
+      if (result_label_width) {
+        info_x = l->margin + result_label_width + l->gap;
+        info_w = w - l->margin - info_x;
+      }
+      prv_text(ctx, info, prv_fit(info, info_w, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14), info_x,
+               info_w, l->info_cy, 18,
                m->back_hint ? GTextAlignmentRight : GTextAlignmentLeft, ink);
     }
   }
