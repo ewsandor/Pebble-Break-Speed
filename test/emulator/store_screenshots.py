@@ -2,7 +2,7 @@
 """Store screenshots for every target platform from a fixed app state (INF-2, DESIGN.md §14.3).
 
 Uses the debug build, whose screens are identical to release and whose log drives the steps,
-a fixed clock (21:34), fixed goals and synthetic breaks. Deterministic; standard library only.
+a fixed clock (21:34), default settings and synthetic breaks. Deterministic; standard library only.
 
   python3 test/emulator/store_screenshots.py [--platform P] [--no-build] [--keep]
 
@@ -19,36 +19,39 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run import AUDIO, DEFAULTS, PBW, ROOT, SIZES, Emulator, Failure, Suite, build  # noqa: E402
 
+sys.path.insert(0, str(ROOT / "test/audio"))
+from generate import single  # noqa: E402
+
 CLOCK = "21:34:00"
 
 
 def capture(emu, out):
     suite = Suite(emu, "sanity")
 
-    def shot(name, settle=1.0, set_clock=True):
+    def shot(name, settle=1.0, set_clock=True, stripe=None, background="white"):
         time.sleep(settle)
         if set_clock:
             # Changing the clock also fires app timers, so the table shot sets it beforehand.
             emu.run("emu-set-time", CLOCK)
             time.sleep(0.5)
         path = emu.screenshot(name)
+        if stripe:
+            emu.check_ball(path, stripe, background)
         shutil.copy(path, out / path.name)
 
     emu.run("emu-permission", "WatchMicrophone", "--grant", "--uuid", emu.uuid)
-    emu.settings(**{**DEFAULTS, "GOAL_EXC": 25, "GOAL_FAIR": 18, "GOAL_POOR": 12})
+    emu.settings(**DEFAULTS)
     emu.set_table(1, 8, 0)
+    for speed, stripe, background in ((12, "purple", "white"), (17, "blue", "blue")):
+        suite.listen()
+        shown = suite.play_break(single(AUDIO, 1, 8, 0, speed), speed)
+        if shown != speed:
+            raise Failure(f"expected {speed} MPH for {stripe} result, got {shown}")
+        shot(f"result-{speed}mph", stripe=stripe, background=background)
+        emu.button("select")
+        emu.wait(r"review closed standby", timeout=10)
     suite.listen()
-    suite.play_break(AUDIO / "clean-8ft-25mph.wav", 25)
-    shot("result-excellent")
-    emu.button("select")
-    emu.wait(r"review closed standby", timeout=10)
-    suite.listen()
-    suite.play_break(AUDIO / "noisy-8ft-20mph.wav", 20)
-    shot("result-average")
-    emu.button("select")
-    emu.wait(r"review closed standby", timeout=10)
-    suite.listen()
-    shot("ready", settle=4.5)  # the Listening indicator has shrunk
+    shot("ready", settle=4.5, stripe="green")  # the Listening indicator has shrunk
     emu.run("emu-set-time", CLOCK)
     emu.sync()
     emu.button("down")
