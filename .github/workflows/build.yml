@@ -51,7 +51,7 @@ jobs:
         run: |
           pebble build
           mkdir -p dist
-          cp build/pebble-break-speed.pbw "dist/Break-Speed-${{ steps.meta.outputs.version }}.pbw"
+          cp build/break-speed.pbw "dist/Break-Speed-${{ steps.meta.outputs.version }}.pbw"
 
       - name: Build debug mode
         run: pebble build -- --mode=debug
