@@ -1222,7 +1222,8 @@ pebble build -- --mode=debug    # debug:   build/break-speed-debug.pbw
 | Distribution | Published | Local only |
 
 No separate store-capture mode is needed: store screenshots use the debug build, whose screens
-equal release, with a fixed clock and fixed goals (§14.3).
+equal release, with a fixed clock and default settings (§14.3). The result screenshots show
+synthetic 12 and 17 MPH breaks, with goals unset.
 
 ### 14.5 Documentation (INF-6)
 
