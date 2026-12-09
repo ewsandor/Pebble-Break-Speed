@@ -77,7 +77,8 @@ git worktree remove --force /tmp/bs-base
 ```
 
 Do not rebuild `build/` while a suite or capture runs: each platform installs the PBW when it
-starts, so a rebuild mixes builds. A full capture takes about 10 min per platform.
+starts, so a rebuild mixes builds. A capture takes about 1 min per platform once the emulators
+have booted.
 
 The GitHub API cannot attach images to a PR. To show screenshots in a PR without adding them to
 the default branch: commit the sheets (for example `docs/design/layout-review/`), push, link

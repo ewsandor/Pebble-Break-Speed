@@ -69,8 +69,10 @@ python3 test/emulator/run.py --release-smoke           # release build, by scree
 - Do not run `pebble build` while an emulator suite or capture runs: each platform installs
   `build/*.pbw` when it starts, so a rebuild mixes builds. Build a baseline in a
   `git worktree` instead.
-- A full sanity run takes about 10–15 min per platform; run it in the background, bound it, and
-  look at partial screenshots as they appear.
+- The sanity run takes about 3 min per platform once the emulators have booted, and
+  `layout_review.py` about 1 min. In a cloud session, background jobs can stall while no
+  command is running: wait in the foreground, bounded, for example
+  `timeout 590 tail --pid=<pid> -f /dev/null`, and check `uptime` if a run seems slow.
 - Detector change: the detector-tuning skill.
 - Settings change: the clay-settings skill.
 - Emulator usage, logs and quirks: the emulator-management skill.
