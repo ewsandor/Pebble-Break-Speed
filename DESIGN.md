@@ -838,12 +838,13 @@ the bottom left, clear of the right-aligned hint.
 
 | Section | emery (px) | flint (px) | Content | Button |
 |---|---|---|---|---|
-| Top | 57 | 42 | Clock, centered; below it the Up/Back row at y 40 (flint 26): Back hint left, info line beside it (right-aligned after a Back hint, otherwise left-aligned); Up is reserved and unlabeled | Back, Up |
+| Top | 57 | 42 | Clock, centered; below it the Up/Back row at y 40 (flint 28): Back hint left, info line beside it (right-aligned after a Back hint, otherwise left-aligned); Up is reserved and unlabeled | Back, Up |
 | Stripe | 114 | 84 | Label (left); circle with the glyph; Select hint (right); unit (right of the circle, low) | Select |
 | Bottom | 57 | 42 | Down hint, right-aligned, at y 188 (flint 142); below it, with the microphone off, the bottom line (instruction, error guidance or session count), centered | Down |
 
-flint's Up/Back row is at y 26 rather than 23 so that it clears the clock, and its Down hint at
-y 142 rather than 145 so that the bottom line fits below it (y 160).
+flint's rows are 3–5 px nearer the center than the art's buttons, toward the firmware's action bar
+icons: the Up/Back row at y 28 clears the clock, and the Down hint at y 142 leaves room for the
+bottom line below it (y 160). The two rows are symmetric about Select (±57 px).
 
 **Round (gabbro).** The whole display is the ball. The sections use the full 260 px (81, 97 and
 82 px), so the stripe is centered on the display and the Select button; it cannot grow, because

@@ -50,10 +50,16 @@ static void prv_text(GContext *ctx, const char *t, GFont f, int x, int w, int cy
                      GTextOverflowModeTrailingEllipsis, a, NULL);
 }
 
-/* First of two fonts that fits width w. */
-static GFont prv_fit(const char *t, int w, const char *k1, const char *k2) {
-  GFont f1 = fonts_get_system_font(k1);
-  return prv_text_size(t, f1).w <= w ? f1 : fonts_get_system_font(k2);
+/* Secondary text in Gothic 18 if it fits width fit_w, else Gothic 14, centered on cy with the
+ * chosen font's own line height. */
+static void prv_secondary(GContext *ctx, const char *t, int fit_w, int x, int w, int cy,
+                          GTextAlignment a, GColor c) {
+  GFont f18 = fonts_get_system_font(FONT_KEY_GOTHIC_18);
+  if (prv_text_size(t, f18).w <= fit_w) {
+    prv_text(ctx, t, f18, x, w, cy, 18, a, c);
+  } else {
+    prv_text(ctx, t, fonts_get_system_font(FONT_KEY_GOTHIC_14), x, w, cy, 14, a, c);
+  }
 }
 
 /* Side labels: Gothic 18 Bold, then 14 Bold, then the abbreviation. */
@@ -135,8 +141,7 @@ static void prv_draw_ball(GContext *ctx, const BallLayout *l, const BallModel *m
   if (l->round) {
     if (m->top[0]) {
       int width = w - 2 * l->margin;
-      prv_text(ctx, m->top, prv_fit(m->top, width, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14),
-               0, w, l->top_cy, 18, GTextAlignmentCenter, ink);
+      prv_secondary(ctx, m->top, width, 0, w, l->top_cy, GTextAlignmentCenter, ink);
     }
     /* Round shows the last speed or error below the stripe; results show the count there. */
     below = m->info[0] ? m->info : (m->top[0] ? bottom : NULL);
@@ -144,8 +149,7 @@ static void prv_draw_ball(GContext *ctx, const BallLayout *l, const BallModel *m
       bottom = NULL;
     }
     if (below) {
-      prv_text(ctx, below, prv_fit(below, l->info_w, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14), 0,
-               w, l->info_cy, 18, GTextAlignmentCenter, ink);
+      prv_secondary(ctx, below, l->info_w, 0, w, l->info_cy, GTextAlignmentCenter, ink);
     }
   } else {
     /* Rect: the Back hint sits left on the Up/Back row; the info line shares the row,
@@ -160,17 +164,15 @@ static void prv_draw_ball(GContext *ctx, const BallLayout *l, const BallModel *m
     int info_w = w - l->margin - info_x;
     const char *info = m->top[0] ? m->top : (m->info[0] ? m->info : NULL);
     if (info) {
-      prv_text(ctx, info, prv_fit(info, info_w, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14),
-               info_x, info_w, l->info_cy, 18,
-               m->back_hint ? GTextAlignmentRight : GTextAlignmentLeft, ink);
+      prv_secondary(ctx, info, info_w, info_x, info_w, l->info_cy,
+                    m->back_hint ? GTextAlignmentRight : GTextAlignmentLeft, ink);
     }
   }
   if (m->down_hint) {
     prv_text(ctx, m->down_hint, bold, 0, l->down_right, l->down_cy, 18, GTextAlignmentRight, ink);
   }
   if (bottom) {
-    prv_text(ctx, bottom, prv_fit(bottom, l->bottom_w, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14), 0,
-             w, l->bottom_cy, 18, GTextAlignmentCenter, ink);
+    prv_secondary(ctx, bottom, l->bottom_w, 0, w, l->bottom_cy, GTextAlignmentCenter, ink);
   }
 }
 

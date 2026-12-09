@@ -7,7 +7,7 @@
  * Hints are centered on these rows where the clock and the bottom line leave room. */
 #define EMERY_UP_CY 40
 #define EMERY_DOWN_CY 188
-#define FLINT_UP_CY 26    /* button at 23; 26 keeps the row's ink below the clock */
+#define FLINT_UP_CY 28    /* button at 23 (firmware icon 33); 28 clears the clock and mirrors Down */
 #define FLINT_DOWN_CY 142 /* button at 145; 142 leaves the bottom line room below */
 
 BallLayout layout_ball(GRect full, GRect unobstructed) {
