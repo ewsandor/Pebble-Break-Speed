@@ -41,7 +41,7 @@ More screens for every platform are in [DESIGN.md §7.9](DESIGN.md#79-mockups).
 | Button | Ready / Standby screen | Break result | Table setup |
 |---|---|---|---|
 | Up | Reserved | Reserved | Next size (hold: previous) |
-| Select | Begin / Cancel listening | Keep | Move left–right (hold: reverse direction) |
+| Select | Begin / Cancel listening | Keep; Retry with "--" (listen again) | Move left–right (hold: reverse direction) |
 | Down | Table: open setup | Miscue | Move toward/away from head rail (hold: reverse direction) |
 | Back | Stop listening; otherwise exit | Discard and return | Return |
 

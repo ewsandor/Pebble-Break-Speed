@@ -348,7 +348,7 @@ static void prv_refresh_result(void) {
     strcpy(m.glyph, "--");
     m.label = l10n_get(STR_NO_READING);
     m.label_short = l10n_get(STR_NO_READING_SHORT);
-    m.select_hint = l10n_get(SMALL_SCREEN ? STR_DISCARD_SHORT : STR_DISCARD);
+    m.select_hint = l10n_get(STR_RETRY);
   }
   m.back_hint = l10n_get(SMALL_SCREEN ? STR_DISCARD_SHORT : STR_DISCARD);
   m.down_hint = l10n_get(STR_MISCUE);
@@ -427,6 +427,8 @@ static void prv_restart_review_timer(void) {
 
 static void prv_result_select(ClickRecognizerRef r, void *c) {
   if (s_review == REVIEW_RESULT) {
+    /* With "--", Back discards; Select retries: discard and re-arm, as a flick does. */
+    s_review_rearm = !s_result_valid;
     prv_keep_or_discard();
   }
 }
