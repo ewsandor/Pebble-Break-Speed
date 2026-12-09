@@ -9,6 +9,33 @@ Applies to any Linux or macOS machine with pebble-tool 5.3.0 and SDK 4.44 (`pebb
 `pebble sdk list`), gcc, Python 3 and Node.js. Do not reinstall the SDK or use `sudo` unless
 a required tool is actually missing. Run `npm ci` once for Clay.
 
+## Fresh machine or cloud container
+
+Check first: `command -v pebble`, `pebble sdk list`, `pgrep -af qemu-pebble`. If missing, install
+as CI does (`.github/actions/setup-pebble/action.yml`):
+
+```sh
+command -v uv || pip install uv
+uv tool install pebble-tool==5.3.0          # puts pebble in ~/.local/bin
+pebble sdk install 4.44 && pebble sdk activate 4.44
+npm ci
+```
+
+- The SDK and toolchain download from `sdk.repebble.com` (list from `dash.repebble.com`). A
+  proxy refusal (`403 Forbidden`, "no rule or network setting allows this host") means the
+  environment's network policy must allow those hosts; docs are on `developer.repebble.com`.
+- Emulator libraries on Debian/Ubuntu: `libsdl2-2.0-0 libglib2.0-0t64 libpixman-1-0 zlib1g
+  libsndio7.0 libpng16-16t64`; `ldd $(command -v qemu-pebble) | grep "not found"` lists gaps.
+- **No IPv6** (no `/proc/net/tcp6`): every emulator command ends in `[Errno 111] Connection
+  refused`, and `-vv` shows `OSError: [Errno 97] Address family not supported` from pypkjs,
+  whose server binds `("", port)`, which gevent treats as IPv6. Patch the installed copy, then
+  restart the emulators:
+  `sed -i 's/WSGIServer(("", self.port)/WSGIServer(("0.0.0.0", self.port)/' ~/.local/share/uv/tools/pebble-tool/lib/python3.*/site-packages/pypkjs/runner/websocket.py`
+- **Stale emulator state**: after a killed run, `/tmp/pb-emulator.json` can name a defunct QEMU
+  ("QEMU is already running" then `Connection refused`). Run `pebble kill`, stop any leftover
+  `websockify` by PID, and remove `/tmp/pb-emulator.json` (ask first on a shared machine).
+- The first boot of each platform takes 30–60 s; a later `pebble install` reuses it.
+
 ## Builds
 
 ```sh
@@ -37,7 +64,13 @@ python3 test/emulator/run.py --release-smoke           # release build, by scree
 
 - Core change (`src/c/core/`): unit tests and corpus first; they run in seconds.
 - UI or state change: emulator sanity on emery, flint and gabbro, and look at the screenshots
-  in `build/emulator-tests/<platform>/`.
+  in `build/emulator-tests/<platform>/`. Layout changes: the ui-layout-review skill
+  (`test/emulator/layout_review.py`, bezel sheets, before/after).
+- Do not run `pebble build` while an emulator suite or capture runs: each platform installs
+  `build/*.pbw` when it starts, so a rebuild mixes builds. Build a baseline in a
+  `git worktree` instead.
+- A full sanity run takes about 10–15 min per platform; run it in the background, bound it, and
+  look at partial screenshots as they appear.
 - Detector change: the detector-tuning skill.
 - Settings change: the clay-settings skill.
 - Emulator usage, logs and quirks: the emulator-management skill.

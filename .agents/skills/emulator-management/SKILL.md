@@ -92,8 +92,13 @@ pebble screenshot $E --scale 2 --no-open /tmp/bs-emery.png
 ```
 
 - Wait about 4.5 s after the microphone starts for the Listening bar to shrink.
-- Feedback screens last 1 s: start the screenshot right after the button,
-  `pebble emu-button $E click down & sleep 0.3; pebble screenshot ...`.
+- Feedback screens last 1 s, less than `pebble screenshot` takes to start: start the button in
+  the background and the screenshot about 0.6 s later,
+  `pebble emu-button $E click down & sleep 0.6; pebble screenshot ...`
+  (`press_and_shot` in `test/emulator/layout_review.py`).
+- To judge hint positions against the buttons, place shots in the watch bezel:
+  `python3 tools/bezel_preview.py --platform P --guides a.png -o sheet.png` (ui-layout-review
+  skill).
 - Check emery, flint (black and white, small) and gabbro (round) for every layout change.
   To compare many screens, paste them side by side (Pillow) and view one image.
 - Screenshots include the emulator's display color correction: orange looks salmon and yellow
@@ -101,6 +106,9 @@ pebble screenshot $E --scale 2 --no-open /tmp/bs-emery.png
   rendered values.
 
 ## Quirks found so far
+
+- Every command fails with `Connection refused`: see "Fresh machine or cloud container" in the
+  pebble-local-testing skill (no IPv6, or a stale `/tmp/pb-emulator.json`).
 
 - Button presses during a window push animation can be lost; press once, wait for the log,
   then repeat (`Emulator.set_table` in `test/emulator/run.py`).

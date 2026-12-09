@@ -78,6 +78,7 @@ python3 test/pkjs/clay_selftest.py      # Clay page behavior (needs Chromium/Chr
 python3 test/emulator/run.py [--platform emery] [--tier comprehensive] [--keep]
 python3 test/emulator/run.py --release-smoke
 python3 test/emulator/store_screenshots.py
+python3 test/emulator/layout_review.py [--platform emery] [--guides]   # every ball screen in the bezel
 ```
 
 Keep new tests deterministic and document their commands here and in README.md.
@@ -91,9 +92,10 @@ pebble emu-permission --emulator emery --vnc WatchMicrophone --deny     # --gran
 ```
 
 - The OS Listening indicator covers the bottom of the screen while the mic is on (emery
-  38 px, flint 30 px, gabbro dome ~36 px). Nothing that must stay visible while listening goes
-  there; `src/c/ui/layout.c` holds the layout.
-  On rect displays it shrinks to a corner square after 3 s; wait about 4 s before a screenshot.
+  38 px, flint 30 px, gabbro dome ~36 px). On rect displays it shrinks to a corner square at
+  the bottom left after 3 s; wait about 4 s before a screenshot. Only the right-aligned Down
+  hint may sit in that band (the banner covers it briefly); nothing goes under the corner square
+  or the dome. `src/c/ui/layout.c` holds the layout.
 - Emulator audio tests check the software path only. They are not acoustic or accuracy
   evidence (DESIGN.md §14.2).
 - Never transmit, persist or log raw audio, including in debug builds (DESIGN.md MEA-2).
@@ -119,7 +121,7 @@ src/c/ui/              - Ball and table windows, layout, colors
 src/c/core/            - Portable C99 detector, geometry and speed; no pebble.h
 src/pkjs/              - Clay settings page and SETTINGS forwarding
 resources/             - Icons (generated) and their SVG sources
-tools/                 - Artwork build, Clay page preview
+tools/                 - Artwork build, Clay page preview, bezel screenshot preview
 test/host/             - Host unit tests and audio regression runner
 test/audio/            - Synthetic fixture generator
 test/pkjs/             - Phone-side tests
@@ -140,10 +142,11 @@ Use the skill in `.agents/skills/` that matches the task:
 
 | Skill | For |
 |---|---|
-| `pebble-local-testing` | Builds, every test suite, debugging, size checks, physical watch |
+| `pebble-local-testing` | Setup (SDK, cloud containers), builds, every test suite, debugging, size checks, physical watch |
 | `emulator-management` | Emulator lifecycle, logs, driving the app, screenshots, quirks |
 | `detector-tuning` | Calibration and tuning of the detector and frame guard, fixtures, recordings |
 | `clay-settings` | Settings page and SETTINGS keys, offline preview and self-test |
+| `ui-layout-review` | Ball-screen layout, hints aligned with the buttons, bezel screenshots, before/after for PRs |
 | `artwork-assets` | Icons, resources, store assets, credits |
 | `design-refinement` | Recording decisions and measurements in DESIGN.md, Mermaid checks, doc consistency |
 | `version-bump` | Version updates and the release flow |
@@ -156,8 +159,8 @@ See DESIGN.md §4. Summary:
    conversion. Integer/fixed-point (no FPU), time measured in samples, host-testable.
 2. **App** (`src/c/app/`): state machine, microphone lifecycle, gestures, feedback, settings,
    session statistics, localization.
-3. **UI** (`src/c/ui/`): striped-ball screens and the table setup screen. Button hints sit next
-   to the physical Up/Select/Down buttons; layout comes from the unobstructed bounds.
+3. **UI** (`src/c/ui/`): striped-ball screens and the table setup screen. Button hints sit level
+   with the physical buttons (DESIGN.md §7.2); layout comes from `layout.c`.
 4. **Phone**: Clay settings only; the watch needs no phone connection to measure.
 
 ## Code and documentation conventions

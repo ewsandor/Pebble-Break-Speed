@@ -93,7 +93,7 @@ static void prv_draw_ball(GContext *ctx, const BallLayout *l, const BallModel *m
   if (m->check) {
     prv_draw_check(ctx, c, r, PBL_IF_COLOR_ELSE(m->color, GColorBlack));
   } else if (m->glyph[0]) {
-    bool big = !l->small;
+    bool big = l->big_glyph;
     GFont f = fonts_get_system_font(big ? FONT_KEY_BITHAM_42_BOLD : FONT_KEY_BITHAM_30_BLACK);
     int y = c.y - (big ? B42_H : B30_H) / 2 - (big ? B42_TOP : B30_TOP);
     graphics_context_set_text_color(ctx, GColorBlack);
@@ -101,12 +101,23 @@ static void prv_draw_ball(GContext *ctx, const BallLayout *l, const BallModel *m
                        GTextOverflowModeFill, GTextAlignmentCenter, NULL);
   }
 
-  if (m->label) {
-    prv_side_label(ctx, m->label, m->label_short, l->margin, c.x - r - l->margin - l->gap, c.y,
-                   GTextAlignmentCenter, on_color);
+  int w = l->stripe.size.w;
+  int side_w = c.x - r - l->margin - l->gap;
+  GFont bold = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+  /* Round: Back is level with the circle, so its hint takes the left of the circle and the
+   * result's quality label moves above the stripe. */
+  bool back_beside = l->round && m->back_hint;
+  if (back_beside) {
+    prv_side_label(ctx, m->back_hint, NULL, l->margin, side_w, c.y, GTextAlignmentCenter,
+                   on_color);
+    if (m->label) {
+      prv_text(ctx, m->label, bold, 0, w, l->title_cy, 18, GTextAlignmentCenter, ink);
+    }
+  } else if (m->label) {
+    prv_side_label(ctx, m->label, m->label_short, l->margin, side_w, c.y, GTextAlignmentCenter,
+                   on_color);
   }
   int rx = c.x + r + l->gap;
-  int w = l->stripe.size.w;
   if (m->select_hint) {
     /* Small screens lift the hint so it clears the unit. */
     int cy = (m->unit && l->small) ? c.y - l->stripe.size.h / 8 : c.y;
@@ -118,26 +129,14 @@ static void prv_draw_ball(GContext *ctx, const BallLayout *l, const BallModel *m
              14, GTextAlignmentLeft, on_color);
   }
 
-  GFont bold = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
   prv_text(ctx, s_clock, bold, 0, w, l->clock_cy, 18, GTextAlignmentCenter, ink);
-  int text_w = w - 2 * l->margin;
-  int back_x = l->round ? w - l->up_right : l->margin;
-  int back_width = 0;
-  if (m->back_hint) {
-    back_width = prv_text_size(m->back_hint, bold).w;
-    prv_text(ctx, m->back_hint, bold, back_x, back_width, l->up_cy, 18, GTextAlignmentLeft, ink);
-  }
   const char *below = NULL;
   const char *bottom = m->bottom[0] ? m->bottom : NULL;
   if (l->round) {
     if (m->top[0]) {
-      int x = m->back_hint ? back_x + back_width + l->gap : 0;
-      int width = m->back_hint ? l->up_right - x : w;
+      int width = w - 2 * l->margin;
       prv_text(ctx, m->top, prv_fit(m->top, width, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14),
-               x, width, l->top_cy, 18, GTextAlignmentCenter, ink);
-    }
-    if (m->up_hint) {
-      prv_text(ctx, m->up_hint, bold, 0, l->up_right, l->up_cy, 18, GTextAlignmentRight, ink);
+               0, w, l->top_cy, 18, GTextAlignmentCenter, ink);
     }
     /* Round shows the last speed or error below the stripe; results show the count there. */
     below = m->info[0] ? m->info : (m->top[0] ? bottom : NULL);
@@ -145,17 +144,20 @@ static void prv_draw_ball(GContext *ctx, const BallLayout *l, const BallModel *m
       bottom = NULL;
     }
     if (below) {
-      prv_text(ctx, below, prv_fit(below, text_w, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14), 0, w,
-               l->info_cy, 18, GTextAlignmentCenter, ink);
+      prv_text(ctx, below, prv_fit(below, l->info_w, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14), 0,
+               w, l->info_cy, 18, GTextAlignmentCenter, ink);
     }
   } else {
-    /* Rect: the info line sits above the stripe, left-aligned beside the Up hint. */
-    int info_x = m->back_hint ? back_x + back_width + l->gap : l->margin;
-    int info_w = w - l->margin - info_x;
-    if (m->up_hint) {
-      prv_text(ctx, m->up_hint, bold, 0, l->up_right, l->up_cy, 18, GTextAlignmentRight, ink);
-      info_w -= prv_text_size(m->up_hint, bold).w + 2 * l->gap;
+    /* Rect: the Back hint sits left on the Up/Back row; the info line shares the row,
+     * right-aligned beside the Back hint, otherwise left-aligned. */
+    int info_x = l->margin;
+    if (m->back_hint) {
+      int back_width = prv_text_size(m->back_hint, bold).w;
+      prv_text(ctx, m->back_hint, bold, l->margin, back_width, l->up_cy, 18, GTextAlignmentLeft,
+               ink);
+      info_x += back_width + l->gap;
     }
+    int info_w = w - l->margin - info_x;
     const char *info = m->top[0] ? m->top : (m->info[0] ? m->info : NULL);
     if (info) {
       prv_text(ctx, info, prv_fit(info, info_w, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14),
