@@ -135,11 +135,12 @@ These requirements supersede [docs/historical/REQUIREMENTS.md](docs/historical/R
 |---|---|---|
 | UI-1 | The interface shall adapt to each supported display. | §7.2 |
 | UI-2 | The primary screens are Standby/Ready, Break result and Table setup. Kept and Miscue feedback and error states use the Standby/Ready layout. | §7.3–§7.7 |
-| UI-3 | Standby/Ready, Break result and feedback screens shall use a billiard-ball style: a colored stripe, 3/8 of the display height, centered vertically on the display and the Select button, with white above and below. On round displays the whole screen is the ball. A break result may be a solid ball instead (BRK-3). Only the large letter or number is inside the center circle, in Bitham 42 Bold (Bitham 30 Black on flint). | §7.1, §7.2 |
-| UI-4 | No content shall be placed in the Listening-indicator region while the microphone is on. The indicator may cover the bottom white space; the stripe does not move when the microphone starts or stops. | §3.3, §7.2 |
+| UI-3 | Standby/Ready, Break result and feedback screens shall use a billiard-ball style: a colored stripe centered vertically on the display and the Select button, with white above and below. The stripe fills the space between the Up/Back and Down hint rows: 1/2 of the display height on rectangular displays, 3/8 on round. On round displays the whole screen is the ball. A break result may be a solid ball instead (BRK-3). Only the large letter or number is inside the center circle, in Bitham 42 Bold (Bitham 30 Black on flint). | §7.1, §7.2 |
+| UI-4 | While the microphone is on, only the Down hint may sit in the Listening-indicator region: the full-width banner may cover it until the banner shrinks, and no content shall sit under the corner icon or the round dome. The stripe does not move when the microphone starts or stops. | §3.3, §7.2 |
 | UI-5 | Colors shall come from the pool-ball palette, with the roles in §7.1. Black-and-white displays use a black stripe. | §7.1 |
 | UI-6 | A detected break shall slide in from the right. Every return to Standby/Ready shall slide in from the left. | §7.8 |
 | UI-7 | System fonts and Pebble system iconography shall be used where appropriate. | §7.2, §13.2 |
+| UI-8 | Each button hint shall be level with its physical button, within the display shape and the other content. On round displays the Back and Select hints sit on the horizontal center line, either side of the circle. | §7.2 |
 
 ### 2.7 Standby and Ready
 
@@ -164,7 +165,7 @@ These requirements supersede [docs/historical/REQUIREMENTS.md](docs/historical/R
 | BRK-2 | Units shall be MPH (default) or km/h. | §9.1 |
 | BRK-3 | A result shall take the color and style of the pool ball with its number: 1–8 solid yellow, blue, red, purple, orange, green, maroon and black; 9–15 striped in the same colors; repeating every 15 (16 is the 1 ball). Three optional goals, entered in the selected unit, override the color and show a quality label: Excellent at or above (green), Fair below (yellow), Poor below (maroon); solid or striped still follows the number. Results between Fair and Excellent are labeled Average and keep the ball color. Without goals, no quality label is shown. "--" is a black stripe. Black-and-white displays always use a black stripe. | §7.1, §7.5, §9.1 |
 | BRK-4 | On detection the app shall give a short vibration and turn on the backlight, honoring OS settings. | §8.4 |
-| BRK-5 | Select ("Keep") keeps a valid break and discards an indeterminate one. Down ("Miscue") counts a miscue. Back ("Discard", "Skip" on flint), labeled beside the physical Back button, discards any result without changing statistics or counts. The auto-keep timeout keeps a valid break and discards an indeterminate one. Up and long Up are reserved. | §5.4, §7.8 |
+| BRK-5 | Select ("Keep") keeps a valid break; on an indeterminate one, Select ("Retry") discards it and re-arms through Calibrating to Ready. Down ("Miscue") counts a miscue. Back ("Discard", "Skip" on flint), labeled beside the physical Back button, discards any result without changing statistics or counts. The auto-keep timeout keeps a valid break and discards an indeterminate one. Up and long Up are reserved. | §5.4, §7.8 |
 | BRK-6 | The auto-keep timeout shall be selectable: Never, 1, 5, 10, 15 (default), 30 or 60 s. Any button press restarts it. | §9.1 |
 | BRK-7 | Keep and Miscue shall show brief feedback, then return to Standby with the microphone off. Discard shall return directly to Standby. | §7.7 |
 | BRK-8 | A session is one app launch and is not saved. The average, high, low and count use kept breaks only; miscues are counted separately. | §7.5, §9.4 |
@@ -260,8 +261,10 @@ counts against arrival times (§6.3).
 
 While the microphone is on, the OS reserves the bottom of the screen. On rectangular displays a
 "Listening..." bar shrinks to a corner square after 3 s, but the reserved height does not
-change. On gabbro a red dome stays at the bottom center. The app cannot cover or dismiss the
-indicator, and places no content there while listening (UI-4).
+change. The square sits at the bottom left (38×38 px on emery, 30×30 px on flint). On gabbro a
+red dome stays at the bottom center. The app cannot cover or dismiss the indicator. Only the
+right-aligned Down hint sits in the reserved band, so the banner covers it for 3 s and the
+square never does (UI-4).
 
 ### 3.4 No hardware floating point
 
@@ -347,7 +350,7 @@ flowchart TB
     ball["ball_window.c<br/>standby, ready, result, feedback"]
     table["table_window.c<br/>setup"]
     theme["theme.c<br/>color roles"]
-    layout["layout.c<br/>sections, round, indicator region"]
+    layout["layout.c<br/>sections, button rows, round"]
   end
   subgraph Core["core: portable C99"]
     det["break_detect.c<br/>filter, onsets, pairing"]
@@ -430,11 +433,11 @@ src/pkjs/custom-clay.js   Goal units and order on the page
 src/pkjs/settings.js      Page values to the SETTINGS message
 resources/images/         Menu icon and store icons (generated)
 resources/source/         SVG sources
-tools/                    Artwork build, Clay page preview
+tools/                    Artwork build, Clay page preview, bezel screenshot preview
 test/host/                Host C unit tests and the audio regression runner (gcc, no SDK)
 test/audio/               Synthetic WAV fixture generator
 test/pkjs/                Node and headless-browser tests for the phone side
-test/emulator/            Emulator sanity, comprehensive and store-screenshot scripts
+test/emulator/            Emulator sanity, comprehensive, store-screenshot and layout-review scripts
 docs/design/mockups/      Design mockups
 docs/historical/          Superseded documents
 .github/                  Workflows and setup action
@@ -547,12 +550,12 @@ sequenceDiagram
   else Down Miscue
     U->>S: Count a miscue
     U->>U: Show Miscue briefly
-  else Back Discard, or Select, flick or timeout with no reading
+  else Back Discard, or Select Retry, flick or timeout with no reading
     U->>U: Discard
   end
   U->>C: Review finished
   C->>U: Slide in Standby from the left
-  opt Review ended with a wrist flick
+  opt Review ended with a wrist flick or Retry
     C->>C: Restart capture through Calibrating
   end
 ```
@@ -614,8 +617,8 @@ stateDiagram-v2
   Ready --> Review: break detected
   Ready --> Error: permission revoked
   Review --> Feedback: Keep or Miscue or timeout
-  Review --> Standby: Discard or no reading
-  Review --> Calibrating: flick with no reading
+  Review --> Standby: Discard, or timeout with no reading
+  Review --> Calibrating: flick or Retry with no reading
   Feedback --> Standby: after ordinary review
   Feedback --> Calibrating: after flick Keep feedback
   Ready --> Setup: Down Table
@@ -812,23 +815,45 @@ A color's meaning depends on the screen: yellow is Calibrating on the ready scre
 the result screen. Text on a stripe or solid color is white, except black on yellow and orange.
 On flint every ball is a black stripe with white text. Final shades are tuned on hardware (E-8).
 
-### 7.2 Layout (UI-1, UI-3, UI-4, HW-4)
+### 7.2 Layout (UI-1, UI-3, UI-4, UI-8, HW-4)
 
-**Rectangular (emery, flint).** The stripe is 3/8 of the display height, centered on the
-display and the Select button. While listening, the Listening indicator covers the lower part
-of the bottom section; only text shown with the microphone off is placed there.
+**Button positions.** Hints are centered on the button rows below, in display pixels. No
+published drawing gives button positions; the rows come from the bezel art of the SDK emulator
+(QEMU decorations), placed with the screen origins and button boxes of PebbleOS
+`pebble/emscripten/shell.html`. The art is about 3–5 % smaller than the published case sizes.
+The firmware's ActionBarLayer puts its Up and Down icons 10–14 px nearer the center (emery 54 and
+174, flint 33 and 135, gabbro 89 and 171), so the rows are provisional until checked on hardware
+(E-12). `tools/bezel_preview.py` shows screenshots in the bezel art.
+
+| Platform | Back | Up | Select | Down |
+|---|---|---|---|---|
+| emery | left, y 40 | y 40 | y 112–114, the display center | y 188 |
+| flint | left, y 23 | y 23 | y 84–85, the display center | y 145 |
+| gabbro | left, y 130, the center line | about 24° above the center line | y 128–130, the center line | about 24° below the center line |
+
+**Rectangular (emery, flint).** The stripe is 1/2 of the display height, centered on the
+display and the Select button, between the Up/Back row and the Down hint. While listening, the
+full-width Listening banner covers the Down hint for 3 s; the corner square that follows sits at
+the bottom left, clear of the right-aligned hint.
 
 | Section | emery (px) | flint (px) | Content | Button |
 |---|---|---|---|---|
-| Top | 71 | 52 | Clock, centered; below it the info line, left-aligned, with the Up hint right-aligned on the same row | Up |
-| Stripe | 85 | 63 | Label (left); circle with the glyph; Select hint (right); unit (right of the circle, low) | Select |
-| Bottom | 72 | 53 | Down hint, right-aligned, above the indicator region | Down |
-| Indicator region (bottom of the Bottom section) | 38 | 30 | Microphone on: the OS indicator only. Off: the bottom line (instruction, error guidance or session count), centered | — |
+| Top | 57 | 42 | Clock, centered; below it the Up/Back row at y 40 (flint 28): Back hint left, info line beside it (right-aligned after a Back hint, otherwise left-aligned); Up is reserved and unlabeled | Back, Up |
+| Stripe | 114 | 84 | Label (left); circle with the glyph; Select hint (right); unit (right of the circle, low) | Select |
+| Bottom | 57 | 42 | Down hint, right-aligned, at y 188 (flint 142); below it, with the microphone off, the bottom line (instruction, error guidance or session count), centered | Down |
+
+flint's rows are 3–5 px nearer the center than the art's buttons, toward the firmware's action bar
+icons: the Up/Back row at y 28 clears the clock, and the Down hint at y 142 leaves room for the
+bottom line below it (y 160). The two rows are symmetric about Select (±57 px).
 
 **Round (gabbro).** The whole display is the ball. The sections use the full 260 px (81, 97 and
-82 px), so the stripe is centered on the display and the Select button. Hints are inset to stay
-inside the circle. The last speed and error text sit below the stripe rather than above it, and
-bottom text stays above the dome.
+82 px), so the stripe is centered on the display and the Select button; it cannot grow, because
+the Down hint sits just below it, level with the Down button. Back and Select are on the center
+line: on a result the Back hint takes the left of the circle, facing the Select hint, and the
+quality label moves above the stripe, between the clock and the statistics. The Down hint is
+right-aligned at y 190, 26 px from the right edge. Below it are the last speed, error text or
+session count (y 211) and the bottom line (y 231, at most 150 px wide), above the dome. Hints
+are inset to stay inside the circle.
 
 **Fonts:**
 
@@ -841,7 +866,10 @@ bottom text stays above the dome.
 
 Glyphs are centered on their ink, not the font's line box. Bitham 42 Bold ink starts 13 px into
 the line and is 29 px tall; Bitham 30 Black starts at 9 px and is 21 px tall. The circle radius
-is 31 px on emery, 44 px on gabbro and 23 px on flint.
+is 31 px on emery, 44 px on gabbro and 23 px on flint. Bitham 42 Bold is the largest system font with capitals,
+so the larger emery stripe keeps the glyph and circle size. flint keeps Bitham 30 Black: a
+circle for Bitham 42 Bold (radius 31) would leave 37 px beside it, too little for "Cancel" in
+Gothic 14 Bold.
 
 flint uses abbreviations for labels that do not fit in Gothic 14 Bold: "Stby", "Calib.", "Exc.",
 "Avg", "None", "Skip".
@@ -876,12 +904,12 @@ flint uses abbreviations for labels that do not fit in Gothic 14 Bold: "Stby", "
 |---|---|
 | Circle | "9", "27", "99" (cap) or "--" |
 | Unit | "MPH" or "km/h", bottom-right of the circle; hidden with "--" |
-| Left of the circle | Excellent, Average, Fair or Poor; empty without goals; "No reading" with "--" |
+| Quality label | Excellent, Average, Fair or Poor; empty without goals; "No reading" with "--". Left of the circle; on gabbro above the stripe, where the Back hint takes its place |
 | Ball | Color and solid or striped style of the ball with that number; goal color when a goal applies; black stripe with "--"; always a black stripe on flint |
-| Select hint | "Keep"; "Discard" with "--" ("Skip" on flint) |
-| Back hint, top left | "Discard" ("Skip" on flint), aligned with Back |
+| Select hint | "Keep"; "Retry" with "--" |
+| Back hint | "Discard" ("Skip" on flint), level with Back: top left on rectangular displays, left of the circle on gabbro |
 | Down hint | "Miscue" |
-| Info line | "Avg 22  Hi 27  Lo 14", beside the Back hint |
+| Info line | "Avg 22  Hi 27  Lo 14", beside the Back hint; on gabbro under the clock, below the quality label |
 | Bottom line | "12 breaks · 1 miscue" |
 
 The ball and goal are chosen from the displayed whole number, so the color always agrees with the
@@ -924,7 +952,7 @@ Each shows for 1 s, then Standby slides in from the left. A flick Keep then star
 |---|---|---|---|---|
 | Standby, Ready, Error | Reserved | Begin / Cancel listening; Retry in Error | Table: open setup unchanged | Stop listening; otherwise exit |
 | Table setup | Next size; hold: previous | Step horizontal; hold: reverse direction | Step vertical; hold: reverse direction | Return |
-| Break result | Reserved | Keep (Discard with "--") | Miscue | Discard |
+| Break result | Reserved | Keep (Retry with "--": discard and re-arm) | Miscue | Discard |
 | Feedback | — | — | — | — |
 
 Long Up is reserved outside table setup. A detected break slides in from the right; every return to
@@ -935,8 +963,10 @@ animation runs while a break is being timed.
 
 Rendered at 2× on the SDK 4.44 emulators by a non-functional prototype with static data. They
 define layout and color roles; the prototype is not in the repository. The implemented screens
-retain that visual baseline, with the v1.2 Discard and direction hints described above;
-`test/emulator/run.py` captures the real screens on every platform.
+retain that visual baseline, with the v1.2 Discard and direction hints described above. The
+stripe height and the hint rows of §7.2 supersede the mockups' geometry.
+`test/emulator/run.py` captures the real screens on every platform, and
+`test/emulator/layout_review.py` places every ball screen in the watch bezel.
 - Ready and Calibrating show the real OS Listening indicator.
 - The emery emulator applies display-color correction, so yellow looks pale and orange
   salmon-colored (E-8).
@@ -1172,6 +1202,7 @@ Clay is an npm dependency in `package.json`. No submodules are needed.
 | Emulator sanity | `python3 test/emulator/run.py`; `--release-smoke` | Launch; reserved Up; Select arms and cancels; Calibrating to Ready; synthetic breaks show the expected speed; Keep, Miscue, Back Discard and auto-keep return to Standby; result flick keeps and re-arms; 5–40 mph limits; Table opens unchanged, holds reverse axes or select previous size, arrows swap sides, cue ball touches the head rail, edits survive relaunch; wrist flick; permission denied and revoked; Back stops listening or exits Standby/Error; screenshot colors on all platforms; release build launch and arm | Implemented |
 | Emulator comprehensive | `run.py --tier comprehensive` | Plus goals and solid balls, km/h, every table size at the default and two corner positions, focus loss, flick off | Implemented |
 | Store screenshots | `python3 test/emulator/store_screenshots.py` | Four screens per platform from a fixed state | Implemented |
+| Layout review | `python3 test/emulator/layout_review.py [--guides]`; Pillow | Every ball screen per platform, placed in the watch bezel art with the button centers marked (§7.2); reviewed by eye, not a gate | Implemented |
 
 - **Audio sources.** Synthetic WAV fixtures from a committed generator with fixed seeds;
   Creative Commons break recordings as references, credited in CREDITS.md; and, once a prototype
@@ -1269,6 +1300,7 @@ No product decisions are open. These items need measurement or data:
 | E-9 | Measure per-frame CPU and heap on flint hardware (emulator sizes are in §11.1) | §11 |
 | E-10 | Shake-gesture false triggers during cue strokes; confirm the flick default | §8.3, R-4 |
 | E-11 | Confirm the Listening-indicator heights on hardware (emulator: 38, 30, about 36 px) | §3, §7.2 |
+| E-12 | Confirm the button rows on hardware, for example from a photo of each watch showing a test pattern (emulator art: emery 40/112/188, flint 23/85/145, gabbro Up and Down about 24° from the center line) | §7.2 |
 
 ---
 
@@ -1296,3 +1328,4 @@ No product decisions are open. These items need measurement or data:
 7. `@rebble/clay` — https://github.com/pebble-dev/clay
 8. Pebble PushTo Tool — https://github.com/ewsandor/Pebble-PushTo-Tool
 9. Pebble Chess Viewer — https://github.com/ewsandor/Pebble-Chess-Viewer
+10. PebbleOS — https://github.com/coredevices/pebbleos (`pebble/emscripten/shell.html` emulator frames and buttons; `pebble/applib/ui/action_bar_layer.c` action bar icon positions)

@@ -13,7 +13,6 @@ typedef struct {
   const char *back_hint;
   const char *select_hint;
   const char *unit;          /* bottom-right of the glyph */
-  const char *up_hint;
   const char *down_hint;
   char top[40];              /* statistics: info line on rect, under the clock on round */
   char info[40];             /* last speed or error: info line on rect, below the stripe on round */

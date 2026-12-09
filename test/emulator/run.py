@@ -38,6 +38,8 @@ PALETTE = {
     "blue": (0, 104, 202), "purple": (149, 86, 148), "orange": (230, 110, 107),
     "maroon": (74, 22, 27),
 }
+# Stripe height: half the display on rect (between the Up/Back and Down rows), 3/8 on round.
+STRIPE = {"emery": 228 // 2, "flint": 168 // 2, "gabbro": 260 * 3 // 8}
 DEFAULTS = {"UNITS": 0, "GOAL_EXC": 0, "GOAL_FAIR": 0, "GOAL_POOR": 0, "FLICK": 1, "REVIEW_S": 15}
 FATAL = re.compile(r"app fault|app crash|assert(?:ion)? failed|panic|Traceback", re.IGNORECASE)
 
@@ -138,7 +140,7 @@ class Emulator:
     def check_ball(self, path, stripe, background="white"):
         """Stripe color, and the white or solid background above it."""
         w, h = SIZES[self.platform]
-        sh = h * 3 // 8
+        sh = STRIPE[self.platform]
         top = (h - sh) // 2
         x = 20 if self.platform == "gabbro" else 3
         if self.platform == "flint":
@@ -549,8 +551,9 @@ class Suite:
             e.expect_quiet(r"state Calibrating", 2)
             image = pngread.read(e.screenshot("standby-no-flick"))
             w, h = SIZES[e.platform]
-            bottom_cy = (h - h * 3 // 8) // 2 + h * 3 // 8 + 52 if e.platform == "gabbro" \
-                else h - (15 if e.platform == "flint" else 19)
+            sh = STRIPE[e.platform]
+            bottom_cy = (h - sh) // 2 + sh + 53 if e.platform == "gabbro" \
+                else h - (8 if e.platform == "flint" else 19)
             if any(image.pixel(x, y) != PALETTE["white"]
                    for y in range(bottom_cy - 5, bottom_cy + 6)
                    for x in range(w // 4, w * 3 // 4)):

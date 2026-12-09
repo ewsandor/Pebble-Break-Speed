@@ -41,7 +41,7 @@ More screens for every platform are in [DESIGN.md §7.9](DESIGN.md#79-mockups).
 | Button | Ready / Standby screen | Break result | Table setup |
 |---|---|---|---|
 | Up | Reserved | Reserved | Next size (hold: previous) |
-| Select | Begin / Cancel listening | Keep | Move left–right (hold: reverse direction) |
+| Select | Begin / Cancel listening | Keep; Retry with "--" (listen again) | Move left–right (hold: reverse direction) |
 | Down | Table: open setup | Miscue | Move toward/away from head rail (hold: reverse direction) |
 | Back | Stop listening; otherwise exit | Discard and return | Return |
 
@@ -82,7 +82,8 @@ pebble install --emulator emery
 ```
 
 Tests ([DESIGN.md §14.1](DESIGN.md#141-tests-inf-3)) need gcc, Python 3 and Node.js; the
-emulator suites also need the Pebble SDK, and the Clay page check needs Chromium or Chrome.
+emulator suites also need the Pebble SDK, the Clay page check needs Chromium or Chrome, and the
+layout review needs Pillow.
 
 ```sh
 npm ci                                  # Clay, for the settings page
@@ -93,6 +94,7 @@ python3 test/pkjs/clay_selftest.py      # settings page behavior
 python3 test/emulator/run.py            # emulator sanity on emery, flint and gabbro
 python3 test/emulator/run.py --tier comprehensive
 python3 test/emulator/store_screenshots.py
+python3 test/emulator/layout_review.py  # every ball screen, placed in the watch bezel
 ```
 
 Icons are generated from `resources/source/` with `tools/build_artwork.sh` (Inkscape).
