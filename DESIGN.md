@@ -1234,7 +1234,7 @@ Accuracy figures require this protocol on hardware:
 | `build.yml`, tags | `v*` tag | GitHub release; comprehensive emulator tests per platform; release gate; store screenshots per platform; App Store publication through OIDC (`vars.APPSTORE_APP_ID`, environment "Pebble Appstore"), with a manual-publishing issue on failure | Implemented, not yet run in CI |
 | `copilot-setup-steps.yml` | Manual, or on change | Provision the SDK for cloud agents | Implemented |
 
-Workflows pin pebble-tool 5.3.0 and SDK 4.44 through `.github/actions/setup-pebble`.
+Workflows pin pebble-tool 5.3.0 and SDK 4.44 through `tools/setup_env.sh`, which `.github/actions/setup-pebble` runs.
 
 ### 14.4 Build variants (INF-4)
 

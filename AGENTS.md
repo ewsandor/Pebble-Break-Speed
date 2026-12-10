@@ -26,6 +26,13 @@ aplite, basalt, chalk and diorite are not supported: they have no microphone or 
 dictation. `PBL_MICROPHONE` is also defined on dictation-only platforms; check
 `defined(PBL_MICROPHONE) && !defined(PBL_SDK_FROZEN)` or the start result.
 
+## Toolchain
+
+The pebble-tool and SDK versions are pinned in `tools/setup_env.sh`. Run it to
+install or repair the toolchain (pebble-tool, SDK, IPv4 shim for IPv6-less
+containers, `npm ci`); CI and Copilot run it via `.github/actions/setup-pebble`.
+Check for an existing install first (`command -v pebble`, `pebble sdk list`).
+
 ## Commands
 
 ```bash
@@ -142,7 +149,7 @@ Use the skill in `.agents/skills/` that matches the task:
 
 | Skill | For |
 |---|---|
-| `pebble-local-testing` | Setup (SDK, cloud containers), builds, every test suite, debugging, size checks, physical watch |
+| `pebble-local-testing` | Setup (`tools/setup_env.sh`, cloud containers), builds, every test suite, debugging, size checks, physical watch |
 | `emulator-management` | Emulator lifecycle, logs, driving the app, screenshots, quirks |
 | `detector-tuning` | Calibration and tuning of the detector and frame guard, fixtures, recordings |
 | `clay-settings` | Settings page and SETTINGS keys, offline preview and self-test |
