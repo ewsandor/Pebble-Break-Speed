@@ -1234,7 +1234,9 @@ Accuracy figures require this protocol on hardware:
 | `build.yml`, tags | `v*` tag | GitHub release; comprehensive emulator tests per platform; release gate; store screenshots per platform; App Store publication through OIDC (`vars.APPSTORE_APP_ID`, environment "Pebble Appstore"), with a manual-publishing issue on failure | Implemented, not yet run in CI |
 | `copilot-setup-steps.yml` | Manual, or on change | Provision the SDK for cloud agents | Implemented |
 
-Workflows pin pebble-tool 5.3.0 and SDK 4.44 through `tools/setup_env.sh`, which `.github/actions/setup-pebble` runs.
+Manual runs (`workflow_dispatch`) are a test tool. The inputs are `sanity` (default on), `comprehensive` (default off) and `platforms` (comma or space separated, empty or `all` for every `targetPlatforms` entry); `tools/ci_matrix.py` turns them and the event into the job matrices, and `test/tools/test_ci_matrix.py` tests it. A manual run never reaches `release`, `store-screenshots` or `publish`. When sanity is off or platforms are narrowed, the summary job reports as `sanity (partial)`, so it cannot satisfy the required `sanity` check. Manual runs use their own concurrency group (the run ID is appended), so several can run side by side.
+
+Workflows pin pebble-tool 5.2.0 and SDK 4.44 through `tools/setup_env.sh`, which `.github/actions/setup-pebble` runs.
 
 ### 14.4 Build variants (INF-4)
 

@@ -1,6 +1,6 @@
 ---
 name: pebble-local-testing
-description: Build, test and debug Pebble Break Speed locally: release and debug builds, host unit and audio tests, phone-side tests, emulator suites, crash and size analysis, and a physical watch.
+description: Build, test and debug Pebble Break Speed locally: release and debug builds, host unit and audio tests, phone-side tests, emulator suites, crash and size analysis, local vs CI runs (manual CI dispatch inputs), and a physical watch.
 ---
 
 # Building, testing and debugging
@@ -47,7 +47,7 @@ if you need both at once.
 
 ## Tests (DESIGN.md §14.1)
 
-Run the smallest set that covers the change, and all of them before a PR:
+Run the smallest set that covers the change; before a PR, the host checks locally and the full emulator sanity tier in CI (see "Locally or in CI"):
 
 ```sh
 make -C test/host                       # core unit tests (gcc, no SDK)
@@ -77,6 +77,44 @@ python3 test/emulator/run.py --release-smoke           # release build, by scree
 
 Do not report tests as passed unless they ran. Emulator audio checks the software path only;
 accuracy needs the physical protocol in DESIGN.md §14.2.
+
+## Locally or in CI
+
+`.github/workflows/build.yml` is both the gate and a test tool:
+- Pull requests, merge queues and pushes to `main`: builds, host tests, and the sanity tier
+  plus release smoke on emery, flint and gabbro in parallel (the required `sanity` check).
+  `v*` tags add the comprehensive tier, the release, store screenshots and publishing.
+- Manual runs (`workflow_dispatch`) on any pushed branch run the suites you pick and never
+  release, capture store screenshots or publish. `tools/ci_matrix.py` turns the inputs into
+  job matrices.
+
+| Run locally | Leave to CI |
+|---|---|
+| Host, corpus, pkjs and `test/tools` checks; builds; size checks | The full sanity tier on all platforms before merge |
+| Sanity and screenshots on the platforms a change touches | Repeated reliability runs: dispatch N times and tally the results |
+| Iterating on one platform's comprehensive tier | The comprehensive tier on several platforms: dispatch it |
+| Reproducing one failing CI job on that platform | A failure seen only on CI runners |
+
+- Locally the emulators run one platform at a time; CI runs them in parallel. Don't run the
+  full sanity tier locally when a push is about to run it in CI, but run the quick local
+  subset first so a broken build doesn't cost a CI round.
+- A branch without a PR gets no CI run on push; dispatch the workflow, or open the PR.
+- Dispatch inputs (all optional): `sanity` (default `true`), `comprehensive` (default
+  `false`), `platforms` (empty or `all`: every platform; e.g. `emery,flint`).
+
+  ```sh
+  # Comprehensive tier on gabbro only, no sanity:
+  gh api -X POST repos/ewsandor/Pebble-Break-Speed/actions/workflows/build.yml/dispatches \
+    -f ref=<branch> -f 'inputs[sanity]=false' -f 'inputs[comprehensive]=true' -f 'inputs[platforms]=gabbro'
+  # Full sanity tier (the default):
+  gh api -X POST repos/ewsandor/Pebble-Break-Speed/actions/workflows/build.yml/dispatches -f ref=<branch>
+  ```
+- A dispatch with sanity off or platforms narrowed reports its summary job as
+  `sanity (partial)`, so it can't satisfy the required `sanity` check.
+- Each manual run gets its own concurrency group, so repeated dispatches run side by side.
+- Unknown platform names fail the `build` job with the list of valid ones.
+
+Say which tiers and platforms you ran, and where, when reporting results.
 
 ## Debugging
 
