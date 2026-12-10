@@ -75,6 +75,9 @@ phone or the internet.
 
 ## Building
 
+Run `tools/setup_env.sh` first to install pebble-tool, the Pebble SDK and the npm
+dependencies; the versions are pinned in that script.
+
 ```sh
 pebble build                     # release: build/break-speed.pbw
 pebble build -- --mode=debug     # debug, separate app ID: build/break-speed-debug.pbw
@@ -86,7 +89,7 @@ emulator suites also need the Pebble SDK, the Clay page check needs Chromium or 
 layout review needs Pillow.
 
 ```sh
-npm ci                                  # Clay, for the settings page
+tools/setup_env.sh                      # pebble-tool, SDK and npm ci (Clay, for the settings page)
 make -C test/host                       # core unit tests
 make -C test/host corpus                # audio regression on synthetic breaks
 node test/pkjs/settings.test.js         # phone-side settings
@@ -98,6 +101,30 @@ python3 test/emulator/layout_review.py  # every ball screen, placed in the watch
 ```
 
 Icons are generated from `resources/source/` with `tools/build_artwork.sh` (Inkscape).
+
+### Quick start for coding agents and sandboxes
+
+- GitHub Copilot runs `.github/workflows/copilot-setup-steps.yml` automatically,
+  which calls `tools/setup_env.sh`.
+- Any other sandbox: run `tools/setup_env.sh` in its setup step.
+- A sandbox with a network allowlist needs `sdk.repebble.com` and
+  `dash.repebble.com` (SDK download), `api.ipify.org` (emulator phone
+  simulator) and `developer.repebble.com` (SDK docs), plus the npm and PyPI
+  registries. No repository script fetches from other hosts.
+- Claude Code cloud environments: set the environment's setup script to run the
+  repository script. It starts in the directory that holds the checkouts, so use
+  `for d in */; do [ -x "$d/tools/setup_env.sh" ] && "$d/tools/setup_env.sh"; done; true`.
+- Personal agent preferences belong in each person's own environment or user
+  configuration, not in this repository.
+
+#### IPv4-only containers
+
+Some sandboxes have no IPv6. There, `pebble install` and the emulator suites fail
+with `[Errno 111] Connection refused` because the emulator's phone simulator asks
+gevent for an IPv6 wildcard listener. `tools/setup_env.sh` detects this and
+installs a small shim into pebble-tool's Python environment (run `pebble kill`
+afterwards if an emulator is already running). Reinstalling pebble-tool removes
+the shim; rerun the script to restore it.
 
 ## License
 

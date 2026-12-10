@@ -5,20 +5,18 @@ description: Build, test and debug Pebble Break Speed locally: release and debug
 
 # Building, testing and debugging
 
-Applies to any Linux or macOS machine with pebble-tool 5.3.0 and SDK 4.44 (`pebble --version`,
-`pebble sdk list`), gcc, Python 3 and Node.js. Do not reinstall the SDK or use `sudo` unless
-a required tool is actually missing. Run `npm ci` once for Clay.
+Applies to any Linux or macOS machine with pebble-tool and the SDK installed (`pebble --version`,
+`pebble sdk list`), gcc, Python 3 and Node.js. The pebble-tool and SDK versions are pinned in
+`tools/setup_env.sh`. Do not reinstall the SDK or use `sudo` unless a required tool is actually
+missing. `npm ci` (Clay) is run by the setup script.
 
 ## Fresh machine or cloud container
 
-Check first: `command -v pebble`, `pebble sdk list`, `pgrep -af qemu-pebble`. If missing, install
-as CI does (`.github/actions/setup-pebble/action.yml`):
+Check first: `command -v pebble`, `pebble sdk list`, `pgrep -af qemu-pebble`. If missing, run the
+one setup command (CI and Copilot run it too, via `.github/actions/setup-pebble/action.yml`):
 
 ```sh
-command -v uv || pip install uv
-uv tool install pebble-tool==5.3.0          # puts pebble in ~/.local/bin
-pebble sdk install 4.44 && pebble sdk activate 4.44
-npm ci
+tools/setup_env.sh    # pebble-tool, SDK, IPv4 shim if needed, npm ci; idempotent
 ```
 
 - The SDK and toolchain download from `sdk.repebble.com` (list from `dash.repebble.com`). A
@@ -28,9 +26,9 @@ npm ci
   libsndio7.0 libpng16-16t64`; `ldd $(command -v qemu-pebble) | grep "not found"` lists gaps.
 - **No IPv6** (no `/proc/net/tcp6`): every emulator command ends in `[Errno 111] Connection
   refused`, and `-vv` shows `OSError: [Errno 97] Address family not supported` from pypkjs,
-  whose server binds `("", port)`, which gevent treats as IPv6. Patch the installed copy, then
-  restart the emulators:
-  `sed -i 's/WSGIServer(("", self.port)/WSGIServer(("0.0.0.0", self.port)/' ~/.local/share/uv/tools/pebble-tool/lib/python3.*/site-packages/pypkjs/runner/websocket.py`
+  whose server binds `("", port)`, which gevent treats as IPv6. `tools/setup_env.sh` installs an
+  IPv4 shim when IPv6 is missing: rerun it, then `pebble kill`. Reinstalling pebble-tool removes
+  the shim, so rerun the script after that too.
 - **Stale emulator state**: after a killed run, `/tmp/pb-emulator.json` can name a defunct QEMU
   ("QEMU is already running" then `Connection refused`). Run `pebble kill`, stop any leftover
   `websockify` by PID, and remove `/tmp/pb-emulator.json` (ask first on a shared machine).

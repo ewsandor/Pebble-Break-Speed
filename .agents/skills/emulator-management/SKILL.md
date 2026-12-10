@@ -5,7 +5,7 @@ description: Start, reuse, drive and stop the Pebble SDK emulators for Break Spe
 
 # Emulator management
 
-Applies to any machine with pebble-tool 5.3.0 and SDK 4.44. Pass `--emulator <platform> --vnc`
+Applies to any machine set up with `tools/setup_env.sh` (it pins the pebble-tool and SDK versions). Pass `--emulator <platform> --vnc`
 to every command: `--vnc` works with and without a desktop, and the platform must match the
 emulator you mean. Targets are emery, flint and gabbro (`package.json`).
 
