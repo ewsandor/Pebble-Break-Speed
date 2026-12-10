@@ -102,6 +102,23 @@ python3 test/emulator/layout_review.py  # every ball screen, placed in the watch
 
 Icons are generated from `resources/source/` with `tools/build_artwork.sh` (Inkscape).
 
+### Manual CI runs
+
+A manual run of the Build workflow (`workflow_dispatch`) is a test tool. Its inputs are
+`sanity` (default on), `comprehensive` (default off) and `platforms` (for example `gabbro` or
+`emery,flint`; empty or `all` means every target platform). A manual run never releases,
+captures store screenshots or publishes. If sanity is off or the platforms are narrowed, the
+summary job reports as `sanity (partial)`, so it cannot satisfy the required `sanity` check.
+Each manual run has its own concurrency group, so several can run side by side. See
+[DESIGN.md §14.3](DESIGN.md#143-github-workflows-inf-1-inf-2).
+
+```sh
+gh api -X POST repos/ewsandor/Pebble-Break-Speed/actions/workflows/build.yml/dispatches \
+  -f ref=<branch> -f 'inputs[comprehensive]=true' -f 'inputs[platforms]=gabbro'
+```
+
+CI also runs the tool tests: `python3 -m unittest discover -s test/tools -v`.
+
 ### Quick start for coding agents and sandboxes
 
 - GitHub Copilot runs `.github/workflows/copilot-setup-steps.yml` automatically,
@@ -113,7 +130,7 @@ Icons are generated from `resources/source/` with `tools/build_artwork.sh` (Inks
   registries. No repository script fetches from other hosts.
 - Claude Code cloud environments: set the environment's setup script to run the
   repository script. It starts in the directory that holds the checkouts, so use
-  `for d in */; do [ -x "$d/tools/setup_env.sh" ] && "$d/tools/setup_env.sh"; done; true`.
+  `for d in */; do if [ -x "$d/tools/setup_env.sh" ]; then "$d/tools/setup_env.sh" || echo "setup failed in $d"; fi; done; true`.
 - Personal agent preferences belong in each person's own environment or user
   configuration, not in this repository.
 
