@@ -40,7 +40,8 @@ PALETTE = {
 }
 # Stripe height: half the display on rect (between the Up/Back and Down rows), 3/8 on round.
 STRIPE = {"emery": 228 // 2, "flint": 168 // 2, "gabbro": 260 * 3 // 8}
-DEFAULTS = {"UNITS": 0, "GOAL_EXC": 0, "GOAL_FAIR": 0, "GOAL_POOR": 0, "FLICK": 1, "REVIEW_S": 15}
+DEFAULTS = {"UNITS": 0, "GOAL_EXC": 0, "GOAL_FAIR": 0, "GOAL_POOR": 0, "FLICK": 1, "REVIEW_S": 15,
+            "VIBRATE": 1}
 FATAL = re.compile(r"app fault|app crash|assert(?:ion)? failed|panic|Traceback", re.IGNORECASE)
 
 
@@ -96,6 +97,28 @@ class Emulator:
 
     def sync(self):
         self.mark = len(self.log())
+
+    def vibes(self, start):
+        """Vibration kinds logged since offset start, in order."""
+        return re.findall(r"vibe (long|short|double)", self.log()[start:])
+
+    def expect_vibes(self, start, kinds, settle=1.0):
+        """Waits for late lines, then requires exactly these vibrations since start."""
+        time.sleep(settle)
+        got = self.vibes(start)
+        if got != kinds:
+            raise Failure(f"vibrations {got}, expected {kinds}")
+
+    def tap(self):
+        self.run("emu-tap", "--direction", "x+")
+
+    def double_tap(self):
+        """Two taps started together, far inside the flick debounce window."""
+        procs = [subprocess.Popen(self.args("emu-tap", "--direction", "x+"), cwd=ROOT,
+                                  stdout=self.commands, stderr=subprocess.STDOUT)
+                 for _ in range(2)]
+        for p in procs:
+            p.wait(timeout=60)
 
     def start(self, pbw):
         relaunch = self.process is not None
@@ -260,6 +283,35 @@ class Suite:
         e.sync()
         e.button("select")
         e.wait(r"state Standby")
+
+    def start_ordered(self, how="select"):
+        """Arms from Standby with one long pulse; capture starts only after the guard delay."""
+        e = self.emu
+        e.sync()
+        start = e.mark
+        seen = {}
+        if how == "select":
+            e.button("select")
+        else:
+            e.tap()
+        deadline = time.monotonic() + 15
+        while "capture" not in seen and time.monotonic() < deadline:
+            text = e.log()[start:]
+            now = time.monotonic()
+            if "vibe long" in text:
+                seen.setdefault("vibe", now)
+            if "capture start 0" in text:
+                seen["capture"] = now
+            time.sleep(0.02)
+        if "capture" not in seen or "vibe" not in seen:
+            raise Failure("no vibe long followed by capture start")
+        text = e.log()[start:]
+        if text.index("vibe long") > text.index("capture start"):
+            raise Failure("capture started before the start pulse")
+        if seen["capture"] - seen["vibe"] < 0.4:
+            raise Failure("capture started without the guard delay")
+        e.wait(r"state Ready", timeout=10)
+        e.expect_vibes(start, ["long"], settle=0.2)
 
     def play_break(self, wav, expected):
         """Plays a break and returns the shown reading; retries once on an emulator "--"."""

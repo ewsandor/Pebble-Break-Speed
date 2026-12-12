@@ -24,7 +24,8 @@ function toMessage(raw) {
     GOAL_FAIR: goal(value('GOAL_FAIR')),
     GOAL_POOR: goal(value('GOAL_POOR')),
     FLICK: value('FLICK') === false || value('FLICK') === 0 ? 0 : 1,
-    REVIEW_S: REVIEW.indexOf(review) === -1 ? 15 : review
+    REVIEW_S: REVIEW.indexOf(review) === -1 ? 15 : review,
+    VIBRATE: value('VIBRATE') === false || value('VIBRATE') === 0 ? 0 : 1
   };
 }
 

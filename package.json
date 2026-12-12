@@ -34,7 +34,8 @@
       "GOAL_FAIR",
       "GOAL_POOR",
       "FLICK",
-      "REVIEW_S"
+      "REVIEW_S",
+      "VIBRATE"
     ],
     "resources": {
       "media": [
