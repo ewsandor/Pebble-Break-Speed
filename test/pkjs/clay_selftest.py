@@ -25,6 +25,8 @@ dom = subprocess.run([browser, "--headless=new", "--no-sandbox", "--virtual-time
                       "--dump-dom", str(page)], capture_output=True, text=True, timeout=120).stdout
 if "Pressing Select always works." not in dom or "Holding Select always works." in dom:
     sys.exit("The Select control description is missing or outdated")
+if "Buzz when listening starts or stops and when a break is detected." not in dom:
+    sys.exit("The Vibrate toggle is missing from the page")
 match = re.search(r"<title>SELFTEST (\{.*?\})</title>", dom)
 if not match:
     sys.exit("The Clay self-test did not run; open the page in a browser to debug")

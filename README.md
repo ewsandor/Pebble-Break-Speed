@@ -33,8 +33,8 @@ More screens for every platform are in [DESIGN.md §7.9](DESIGN.md#79-mockups).
 1. Install Break Speed from the Pebble app store.
 2. In the Pebble mobile app, open Break Speed's page and **allow the microphone**. An
    automatic permission setting is not sufficient; the permission must be allowed for the app.
-3. Optionally open the app's settings to choose units, speed goals, the wrist flick and the
-   auto-keep time.
+3. Optionally open the app's settings to choose units, speed goals, the wrist flick,
+   vibration and the auto-keep time.
 
 ## Use
 
@@ -46,11 +46,17 @@ More screens for every platform are in [DESIGN.md §7.9](DESIGN.md#79-mockups).
 | Back | Stop listening; otherwise exit | Discard and return | Return |
 
 Start listening by flicking your wrist or pressing Select. Place the cue ball on the position
-shown, then break. The result appears with a short vibration; press Select to keep it or Down
+shown, then break. The result appears with a long vibration (a double one for "--"); press Select to keep it or Down
 to mark a miscue, or Back to discard an incidental detection without changing any counts.
 Ordinary result exits return to Standby for reracking. A wrist flick on the result keeps it
 and starts listening again through calibration. Kept breaks form the session average, high
 and low; miscues are counted separately. The app stops listening after a minute without a break.
+
+The watch vibrates whenever listening changes, so you can tell without looking: a long
+buzz when listening starts (and for a valid break), a short buzz when it stops, and a double
+buzz for an error or a "--" result. A stop caused by an incoming notification or call does not
+buzz. After the long buzz, calibration begins a moment later so the motor is not heard. Turn
+this off with the Vibrate option in settings; the backlight still turns on for a break.
 
 Opening table setup does not change it. Horizontal placement has 17 positions and vertical
 placement has 9, with matching physical step sizes. Hold Select or Down to flip its direction
