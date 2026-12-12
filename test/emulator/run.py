@@ -347,9 +347,9 @@ class Suite:
             e.expect_quiet(r"setup opened", 1)
             e.check_ball(e.screenshot("standby"), "standby")
 
-        @case("short Select arms: Calibrating then Ready")
+        @case("short Select arms: long pulse, guard delay, Calibrating then Ready")
         def _():
-            self.listen()
+            self.start_ordered("select")
             time.sleep(4)  # let the Listening indicator shrink
             e.check_ball(e.screenshot("ready"), "green")
 
@@ -395,20 +395,26 @@ class Suite:
             e.wait(r"review closed standby")
             self.listen()
 
-        @case("result wrist flick keeps and re-arms")
+        @case("result wrist flick keeps and re-arms: long pulse for the break and the start")
         def _():
+            e.sync()
+            start = e.mark
             self.play_break(AUDIO / "clean-8ft-25mph.wav", 25)
-            e.run("emu-tap", "--direction", "x+")
+            time.sleep(1)  # a flick inside the debounce window after the break pulse is dropped
+            e.tap()
             e.wait(r"kept \d+ mm/s")
             e.wait(r"review closed rearm")
             e.wait(r"state Ready", timeout=10)
+            e.expect_vibes(start, ["long", "long"])
+            if "backlight" not in e.log()[start:]:
+                raise Failure("the break did not turn on the backlight")
 
         @case("too fast and too slow are ignored")
         def _():
             e.sync()
             e.mic(AUDIO / "too-fast-8ft-50mph.wav")
             e.mic(AUDIO / "too-slow-8ft-3mph.wav")
-            e.expect_quiet(r"result ", 1)
+            e.expect_quiet(r"result |vibe |state ", 1)
 
         @case("auto-keep after 1 s")
         def _():
@@ -502,27 +508,88 @@ class Suite:
             e.set_table(1, 8, 0)
             self.listen()
 
-        @case("wrist flick stops and starts listening")
+        @case("wrist flick stops (short) and starts (long) listening")
         def _():
             e.sync()
-            e.run("emu-tap", "--direction", "x+")
+            start = e.mark
+            e.tap()
             e.wait(r"state Standby")
-            e.run("emu-tap", "--direction", "x+")
+            e.expect_vibes(start, ["short"])
+            e.tap()
             e.wait(r"state Ready", timeout=10)
+            e.expect_vibes(start, ["short", "long"])
+
+        @case("Select stops with a short pulse; Back stops with a short pulse")
+        def _():
+            e.sync()
+            start = e.mark
+            e.button("select")
+            e.wait(r"state Standby")
+            e.expect_vibes(start, ["short"])
+            self.start_ordered("select")
+            e.sync()
+            start = e.mark
+            e.button("back")
+            e.wait(r"state Standby")
+            e.expect_vibes(start, ["short"])
+            self.start_ordered("select")
+
+        @case("Select during the guard delay cancels the start: short pulse, no capture")
+        def _():
+            self.stop_listening()
+            e.sync()
+            start = e.mark
+            e.button("select", "--repeat", 2, "--interval", 150)
+            e.wait(r"state Standby")
+            e.expect_vibes(start, ["long", "short"], settle=1.5)
+            if "capture start" in e.log()[start:]:
+                raise Failure("capture started after the start was cancelled")
+            self.listen()
+
+        @case("two flicks inside the debounce window give one toggle")
+        def _():
+            self.stop_listening()
+            e.sync()
+            start = e.mark
+            e.double_tap()
+            e.wait(r"state Ready", timeout=10)
+            time.sleep(0.5)
+            if "state Standby" in e.log()[start:]:
+                raise Failure("the second flick toggled listening again")
+            e.expect_vibes(start, ["long"], settle=0.2)
+
+        @case("setup opening while listening gives short; closing re-arms with long")
+        def _():
+            e.sync()
+            start = e.mark
+            e.button("down")
+            e.wait(r"setup opened")
+            e.expect_vibes(start, ["short"], settle=0.3)
+            e.tap()
+            time.sleep(1)  # flicks are ignored during setup
+            e.button("back")
+            e.wait(r"state Ready", timeout=10)
+            e.expect_vibes(start, ["short", "long"], settle=0.3)
+            if "flick axis" in e.log()[start:]:
+                raise Failure("a flick was taken during setup")
 
         @case("permission revoked while listening shows the error")
         def _():
             e.sync()
+            start = e.mark
             e.run("emu-permission", "WatchMicrophone", "--deny", "--uuid", e.uuid)
             e.wait(r"capture stopped, reason 2")
             e.wait(r"state Error")
+            e.expect_vibes(start, ["double"])
             e.check_ball(e.screenshot("error-revoked"), "red")
 
         @case("permission denied at start shows the error; granting recovers")
         def _():
             e.sync()
+            start = e.mark
             e.button("select")
             e.wait(r"microphone start failed: 6")  # still in Error, so no state change
+            e.expect_vibes(start, ["long", "double"])
             e.run("emu-permission", "WatchMicrophone", "--grant", "--uuid", e.uuid)
             self.listen()
 
@@ -531,8 +598,11 @@ class Suite:
             e.sync()
             e.run("emu-permission", "WatchMicrophone", "--deny", "--uuid", e.uuid)
             e.wait(r"state Error")
+            e.sync()
+            start = e.mark
             e.button("back")
             e.wait(r"Heap Usage for App", timeout=10)
+            e.expect_vibes(start, [], settle=0.2)
             e.stop()
             e.start(PBW)
             e.run("emu-permission", "WatchMicrophone", "--grant", "--uuid", e.uuid)
@@ -584,6 +654,7 @@ class Suite:
         @case("focus loss returns to Standby and re-arms", tiers=("comprehensive",))
         def _():
             e.sync()
+            start = e.mark
             script = ("from libpebble2.services.notifications import Notifications\n"
                       "Notifications(pebble).send_notification('Test', 'Focus loss')\n")
             result = subprocess.run(e.args("repl"), input=script, cwd=ROOT, text=True,
@@ -591,16 +662,18 @@ class Suite:
             e.commands.write(result.stdout + result.stderr)
             e.wait(r"state Standby")
             e.wait(r"focus 0")
+            e.expect_vibes(start, [], settle=0.5)  # the OS alert vibrates; the app does not
             e.button("back")  # dismiss the notification
             e.wait(r"focus 1", timeout=15)
             e.wait(r"state Ready", timeout=10)
+            e.expect_vibes(start, ["long"], settle=0.2)
 
         @case("flick off: tap ignored and redundant instruction hidden", tiers=("comprehensive",))
         def _():
             self.stop_listening()
             e.settings(FLICK=0)
             e.run("emu-tap", "--direction", "x+")
-            e.expect_quiet(r"state Calibrating", 2)
+            e.expect_quiet(r"state Calibrating|vibe ", 2)
             image = pngread.read(e.screenshot("standby-no-flick"))
             w, h = SIZES[e.platform]
             sh = STRIPE[e.platform]
@@ -612,17 +685,41 @@ class Suite:
                 raise Failure("Standby instruction is visible with flick disabled")
             e.settings(FLICK=1)
 
+        @case("Vibrate off: no pulses, capture starts at once, backlight still on",
+              tiers=("comprehensive",))
+        def _():
+            e.settings(VIBRATE=0)  # the previous case leaves Standby
+            e.sync()
+            start = e.mark
+            e.button("select")
+            e.wait(r"capture start 0", timeout=2)
+            e.wait(r"state Ready", timeout=10)
+            self.play_break(AUDIO / "clean-8ft-25mph.wav", 25)
+            e.button("select")
+            e.wait(r"review closed standby", timeout=10)
+            self.listen()
+            self.stop_listening()
+            e.expect_vibes(start, [], settle=0.5)
+            if "backlight" not in e.log()[start:]:
+                raise Failure("the break did not turn on the backlight")
+            e.settings(VIBRATE=1)
+
         @case("Back in Ready stops listening; Back in Standby exits")
         def _():
             if self.tier == "comprehensive":
                 self.listen()
             e.sync()
+            start = e.mark
             e.button("back")
             e.wait(r"state Standby")
             e.expect_quiet(r"Heap Usage for App|state Calibrating", 1)
+            e.expect_vibes(start, ["short"], settle=0)
             e.check_ball(e.screenshot("back-standby"), "standby")
+            e.sync()
+            start = e.mark
             e.button("back")
             e.wait(r"Heap Usage for App", timeout=10)
+            e.expect_vibes(start, [], settle=0)
 
         return self.results
 
