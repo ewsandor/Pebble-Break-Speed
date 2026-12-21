@@ -24,9 +24,9 @@ def apply_build_variant(ctx):
         project_info.update({
             'name': 'break-speed-' + mode,
             'uuid': DEBUG_UUID,
-            'displayName': 'Break Speed Debug',
-            'shortName': 'Break Speed Debug',
-            'longName': 'Break Speed Debug',
+            'displayName': 'Pool Break Speed Debug',
+            'shortName': 'Pool Break Speed Debug',
+            'longName': 'Pool Break Speed Debug',
         })
         env.PROJECT_INFO = project_info
         env.append_value('DEFINES', ['BREAKSPEED_DEBUG=1'])

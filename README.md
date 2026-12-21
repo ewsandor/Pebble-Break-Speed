@@ -1,4 +1,4 @@
-# Break Speed
+# Pool Break Speed
 
 A Pebble watchapp that estimates the cue ball speed of a pool break. While listening, the
 watch microphone times the interval between the cue striking the cue ball and the cue ball
@@ -30,8 +30,8 @@ More screens for every platform are in [DESIGN.md §7.9](DESIGN.md#79-mockups).
 
 ## Setup
 
-1. Install Break Speed from the Pebble app store.
-2. In the Pebble mobile app, open Break Speed's page and **allow the microphone**. An
+1. Install Pool Break Speed from the Pebble app store.
+2. In the Pebble mobile app, open Pool Break Speed's page and **allow the microphone**. An
    automatic permission setting is not sufficient; the permission must be allowed for the app.
 3. Optionally open the app's settings to choose units, speed goals, the wrist flick,
    vibration and the auto-keep time.
