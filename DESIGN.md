@@ -673,7 +673,7 @@ flowchart LR
    floor, an absolute minimum, and a multiple of the recent envelope minimum (the rise rule). A
    hold-off ignores the first ring-down; the rise rule rejects the rest. A loud cue strike on a
    phone rings above the absolute minimum for about 200 ms, and bumps in that ring-down passed
-   for the rack impact (readings about 4 mph high) until the rise rule was added. The noise
+   for the rack impact (20–22 mph read for breaks of 13–15 mph) until the rise rule was added. The noise
    floor is not updated while the envelope is above its threshold.
 5. **Onset refinement**: the onset is the first sample whose filtered magnitude crossed the
    threshold since the envelope was last below half of it, so the envelope's rise time does not
@@ -706,7 +706,7 @@ cue ball a couple of inches left of and toward the head rail from the standard s
 hpos 7, vpos 1). They are committed, trimmed, in `test/audio/recordings` (CREDITS.md). Both onsets are clipped, 193–220 ms apart. The
 noise floor is about 60 filtered units and footsteps and shuffling stay under 600, below the
 1000 minimum. Before the rise rule the detector paired the cue strike with a ring-down bump
-135–150 ms later in all five breaks and with 90 ms in the miscue. With it, every break gives the
+135–150 ms later in all five breaks (20–22 mph for 13–15) and read the miscue as a 34 mph break. With it, every break gives the
 labeled pair and the miscue gives none, for `rise_ratio` 4 to 32 and `low_shift` 8 to 11, so the
 chosen 6 and 10 sit inside the plateau. The phone level (both strikes at full scale) says
 nothing about the watch microphone: the rise ratio is relative, the 1000 minimum is not (E-3).
