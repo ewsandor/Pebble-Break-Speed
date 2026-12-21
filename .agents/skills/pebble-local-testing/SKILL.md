@@ -38,7 +38,7 @@ tools/setup_env.sh    # pebble-tool, SDK, IPv4 shim if needed, npm ci; idempoten
 
 ```sh
 pebble build                    # release: build/break-speed.pbw
-pebble build -- --mode=debug    # debug:   build/break-speed-debug.pbw ("Break Speed Debug")
+pebble build -- --mode=debug    # debug:   build/break-speed-debug.pbw ("Pool Break Speed Debug")
 ```
 
 The debug build has its own UUID, `-Og -g`, `BREAKSPEED_DEBUG=1` and logs every level through
