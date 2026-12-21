@@ -1248,7 +1248,7 @@ pebble build -- --mode=debug    # debug:   build/break-speed-debug.pbw
 | Aspect | Release | Debug |
 |---|---|---|
 | UUID | From `package.json` | `ca45738d-d925-4a21-926a-4f23dd10ba4d` (in `wscript`) |
-| Display name | Break Speed | Break Speed Debug |
+| Display name | Pool Break Speed | Pool Break Speed Debug |
 | Define | — | `BREAKSPEED_DEBUG=1` |
 | Optimization | SDK default (`-Os`) | `-Og -g` |
 | Logging | Errors | All levels, never audio samples |
