@@ -9,7 +9,7 @@ No product decisions are open. These items need measurement or data:
 | E-3 | Characterize the watch microphone and the onset jitter of cue strikes and rack impacts | §6.5, R-2 |
 | E-4 | Noise-floor settling time, which sets the Calibrating duration | §5.2 |
 | E-5 | Microphone power draw on each platform; confirm the 1-minute auto-standby | §8.5, R-6 |
-| E-6 | False-trigger and missed-break rates in a busy pool hall; revisit the 5 mph minimum | R-3, R-5 |
+| E-6 | False-trigger and missed-break rates in a busy pool hall; revisit the 5 mph minimum. The filters do not reject speech or music: two loud syllables or beats 50–900 ms apart pair as a break (synthetic check, 3000 peak and above) | R-3, R-5 |
 | E-7 | Verify table dimensions against the current BCA equipment specification | §6.4 |
 | E-8 | Tune stripe, cloth and text colors on hardware | §7.1 |
 | E-9 | Measure per-frame CPU and heap on flint hardware (emulator sizes are in §11.1) | §11 |

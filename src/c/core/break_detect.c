@@ -9,6 +9,8 @@ BdTuning bd_default_tuning(void) {
       .floor_shift = 11,       /* about 128 ms */
       .threshold_multiple = 8,
       .threshold_min = 1000,
+      .rise_ratio = 6,
+      .low_shift = 10,
       .holdoff_ms = 20,
       .calibration_min_ms = 500,
       .calibration_max_ms = 2000,
@@ -24,6 +26,7 @@ void bd_init(BdDetector *d, const BdConfig *cfg) {
   d->holdoff = prv_ms_to_samples(d, cfg->tuning.holdoff_ms);
   d->calibration_min = prv_ms_to_samples(d, cfg->tuning.calibration_min_ms);
   d->calibration_max = prv_ms_to_samples(d, cfg->tuning.calibration_max_ms);
+  d->candidate_max = prv_ms_to_samples(d, 2);
   d->min_interval = 0;
   d->max_interval = 0;
   bd_reset(d);
@@ -41,6 +44,7 @@ void bd_reset(BdDetector *d) {
   d->hpf_prev_out = 0;
   d->env = 0;
   d->floor_q4 = 0;
+  d->low = 0;
   d->floor_at_block = 0;
   d->impulse_active = false;
   d->impulse_end = 0;
@@ -104,10 +108,16 @@ BdEvent bd_process(BdDetector *d, const int16_t *samples, size_t count) {
     } else {
       d->env -= d->env >> t->release_shift;
     }
+    int32_t env = d->env;
     uint64_t idx = d->index + i;
 
+    if (env < d->low) {
+      d->low = env;
+    } else {
+      d->low += (env - d->low) >> t->low_shift;
+    }
     if (d->phase == BD_PHASE_CALIBRATING) {
-      d->floor_q4 += ((d->env << 4) - d->floor_q4) >> t->floor_shift;
+      d->floor_q4 += ((env << 4) - d->floor_q4) >> t->floor_shift;
       continue;
     }
     if (d->phase != BD_PHASE_LISTENING) {
@@ -118,17 +128,21 @@ BdEvent bd_process(BdDetector *d, const int16_t *samples, size_t count) {
       d->first_tainted = false;
     }
     if (d->impulse_active) {
-      if (idx >= d->impulse_end && d->env < thr) {
+      if (idx >= d->impulse_end) {
         d->impulse_active = false;
         d->candidate_valid = false;
       }
       continue;
     }
-    if (mag >= thr && !d->candidate_valid) {
+    /* An onset must also rise well above the recent envelope minimum, so the ring-down of a
+     * loud strike (hundreds of ms) cannot pass for the next impulse. */
+    int32_t rise = d->low * (int32_t)t->rise_ratio;
+    int32_t onset_thr = rise > thr ? rise : thr;
+    if (mag >= onset_thr && !d->candidate_valid) {
       d->candidate_valid = true;
       d->candidate = idx;
     }
-    if (d->env >= thr) {
+    if (env >= onset_thr) {
       uint64_t onset = d->candidate_valid ? d->candidate : idx;
       d->impulse_active = true;
       d->impulse_end = onset + d->holdoff;
@@ -139,10 +153,12 @@ BdEvent bd_process(BdDetector *d, const int16_t *samples, size_t count) {
       }
       continue;
     }
-    if (d->env < thr / 2) {
+    if (d->candidate_valid && (env < onset_thr / 2 || idx - d->candidate > d->candidate_max)) {
       d->candidate_valid = false;
     }
-    d->floor_q4 += ((d->env << 4) - d->floor_q4) >> t->floor_shift;
+    if (env < thr) {
+      d->floor_q4 += ((env << 4) - d->floor_q4) >> t->floor_shift;
+    }
   }
   d->index += count;
 

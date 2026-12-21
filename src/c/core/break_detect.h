@@ -20,6 +20,8 @@ typedef struct {
   uint8_t floor_shift;          /* noise-floor tracking rate while quiet */
   uint8_t threshold_multiple;   /* onset when the envelope exceeds this times the floor */
   uint16_t threshold_min;       /* absolute minimum onset threshold, filtered units */
+  uint8_t rise_ratio;           /* onset when the envelope exceeds this times its recent minimum */
+  uint8_t low_shift;            /* recent-minimum tracker: how slowly it rises */
   uint16_t holdoff_ms;          /* ring-down ignored after an onset */
   uint16_t calibration_min_ms;  /* shortest Calibrating period */
   uint16_t calibration_max_ms;  /* Calibrating ends by this time even if the floor still moves */
@@ -45,6 +47,7 @@ typedef struct {
   uint32_t min_interval;      /* samples */
   uint32_t max_interval;      /* samples */
   uint32_t holdoff;           /* samples */
+  uint32_t candidate_max;     /* samples a first crossing may precede the envelope onset */
   uint32_t calibration_min;   /* samples */
   uint32_t calibration_max;   /* samples */
   BdPhase phase;
@@ -53,6 +56,7 @@ typedef struct {
   int32_t hpf_prev_out;
   int32_t env;                /* envelope, filtered units */
   int32_t floor_q4;           /* noise floor, filtered units << 4 */
+  int32_t low;                /* recent envelope minimum: falls at once, rises slowly */
   int32_t floor_at_block;     /* floor at the start of the previous block, for settling */
   bool impulse_active;
   uint64_t impulse_end;       /* hold-off end of the current impulse */
