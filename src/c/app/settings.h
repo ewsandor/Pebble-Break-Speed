@@ -12,6 +12,7 @@ typedef struct {
   Goals goals;       /* whole units in the selected unit; 0 = not set */
   uint8_t flick;     /* 0 off, 1 on */
   uint8_t review_s;  /* auto-keep seconds; 0 = never */
+  uint8_t vibrate;   /* 0 off, 1 on; last, so older persisted blobs stay valid */
 } Settings;
 
 typedef void (*SettingsChangedHandler)(void);

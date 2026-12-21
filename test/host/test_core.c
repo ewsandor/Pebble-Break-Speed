@@ -1,11 +1,15 @@
 /* Host unit tests for src/c/core (DESIGN.md §14.1). Deterministic; gcc only, no Pebble SDK. */
 #include <math.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "break_detect.h"
+#include "session_stats.h"
 #include "speed.h"
+#include "stats_layout.h"
+#include "stats_plot.h"
 #include "table_geometry.h"
 
 static int s_failures;
@@ -336,11 +340,227 @@ static void test_detector(void) {
   free(s.pcm);
 }
 
+/* ------------------------------------------------------------------ session statistics */
+
+static void test_session_stats(void) {
+  SessionStats s;
+  session_stats_init(&s);
+  CHECK(s.kept == 0 && s.miscues == 0 && s.count == 0, "empty session");
+  CHECK(session_stats_event(&s, 0) == 0, "no event in an empty session");
+
+  session_stats_keep(&s, 11176);  /* 25 mph */
+  session_stats_keep(&s, 8941);   /* 20 mph */
+  session_stats_miscue(&s);
+  session_stats_keep(&s, 13411);  /* 30 mph */
+  CHECK(s.kept == 3 && s.miscues == 1, "counts %u %u", s.kept, s.miscues);
+  CHECK(s.high_mm_s == 13411 && s.low_mm_s == 8941 && s.last_mm_s == 13411, "high low last");
+  CHECK(s.mean_mm_s == (11176 + 8941 + 13411 + 1) / 3, "mean %u", (unsigned)s.mean_mm_s);
+  CHECK(s.count == 4, "a miscue is an event");
+  CHECK(session_stats_event(&s, 0) == 11176 && session_stats_event(&s, 1) == 8941 &&
+            session_stats_event(&s, 2) == 0 && session_stats_event(&s, 3) == 13411,
+        "events in order, 0 for the miscue");
+  CHECK(session_stats_event(&s, 4) == 0, "past the newest");
+
+  /* The ring drops the oldest events first and keeps the order. The statistics cover every
+   * kept break, not only those still remembered. */
+  session_stats_init(&s);
+  for (unsigned i = 1; i <= STATS_HISTORY + 10; i++) {
+    session_stats_keep(&s, 4000 + i);
+  }
+  CHECK(s.kept == STATS_HISTORY + 10 && s.count == STATS_HISTORY, "ring size %u", s.count);
+  CHECK(session_stats_event(&s, 0) == 4011, "oldest kept after wrap %u",
+        session_stats_event(&s, 0));
+  CHECK(session_stats_event(&s, STATS_HISTORY - 1) == 4000 + STATS_HISTORY + 10, "newest");
+  CHECK(s.low_mm_s == 4001, "low covers dropped events");
+  session_stats_miscue(&s);
+  CHECK(session_stats_event(&s, STATS_HISTORY - 1) == 0 && session_stats_event(&s, 0) == 4012,
+        "a miscue pushes out the oldest");
+
+  /* Values that would collide with the miscue marker or overflow are clamped. */
+  session_stats_init(&s);
+  session_stats_keep(&s, 0);
+  session_stats_keep(&s, 70000);
+  CHECK(session_stats_event(&s, 0) == 1 && session_stats_event(&s, 1) == 0xFFFF, "clamped");
+}
+
+/* ------------------------------------------------------------------ stats plot */
+
+static void test_stats_plot(void) {
+  StatsPlot p;
+  uint8_t v[STATS_HISTORY];
+
+  /* A few events: every one shown, the axis is even and brackets the data and the average. */
+  uint8_t a[] = {19, 21, 20, 23, 22, 0, 24, 21, 25, 23, 26, 24, 22, 27, 25};
+  stats_plot_compute(a, 15, 23, 20, 5, &p);
+  CHECK(p.first == 0 && p.shown == 15 && p.units == 16, "shown %u units %u", p.shown, p.units);
+  CHECK(p.ax_lo == 18 && p.ax_hi == 28, "axis %d..%d", p.ax_lo, p.ax_hi);
+  CHECK(p.pitch == 6, "pitch %u fills the plot (100/16)", p.pitch);
+  CHECK(p.x[0] == 0 && p.x[1] == 6 && p.x[5] == 30 && p.x[6] == 42, "offsets %u %u %u %u",
+        p.x[0], p.x[1], p.x[5], p.x[6]);
+
+  /* Heights: proportional, at least 1, never above the plot. */
+  CHECK(stats_plot_bar_h(&p, 19, 70) == 7 && stats_plot_bar_h(&p, 27, 70) == 63, "heights");
+  CHECK(stats_plot_bar_h(&p, 18, 70) == 1, "a bar at the bottom of the axis stays visible");
+  CHECK(stats_plot_bar_h(&p, 99, 70) == 70, "clamped to the plot");
+  CHECK(stats_plot_level(&p, 5, 70) == 0 && stats_plot_level(&p, 23, 70) == 35, "level");
+
+  /* Too many events: the newest fit; a miscue takes two units. */
+  for (int i = 0; i < 40; i++) {
+    v[i] = (uint8_t)(i % 10 == 9 ? 0 : 20 + i % 7);
+  }
+  stats_plot_compute(v, 40, 22, 20, 5, &p);
+  unsigned units = 0;
+  for (uint8_t i = 0; i < p.shown; i++) {
+    units += v[p.first + i] ? 1u : 2u;
+  }
+  CHECK(units == p.units && p.units <= 20, "units %u", p.units);
+  CHECK(p.first + p.shown == 40, "the newest event is shown");
+  CHECK(p.pitch >= 5 && p.pitch <= STATS_MAX_PITCH, "pitch %u", p.pitch);
+  CHECK(p.first > 0 && (units + (v[p.first - 1] ? 1u : 2u)) > 20, "the next older would not fit");
+  int end = p.x[p.shown - 1] + (v[39] ? 1 : 2) * p.pitch;
+  CHECK(end <= 20 * 5 + 20 && end >= p.units * p.pitch, "within the plot width: %d", end);
+  CHECK(p.x[p.shown - 1] + (v[39] ? p.pitch - 1 : 0) <= 20 * 8, "offsets fit a byte");
+
+  /* Single repeated speed: the axis still spans at least 4 units. */
+  uint8_t flat[] = {22, 22, 22, 22, 22, 22};
+  stats_plot_compute(flat, 6, 22, 20, 5, &p);
+  CHECK(p.ax_hi - p.ax_lo >= STATS_AXIS_MIN_RANGE, "flat range %d..%d", p.ax_lo, p.ax_hi);
+  CHECK(p.ax_lo <= 21 && p.ax_hi >= 23 && p.ax_lo % 2 == 0 && p.ax_hi % 2 == 0, "flat axis");
+  uint8_t flat_odd[] = {21, 21, 21, 21, 21};
+  stats_plot_compute(flat_odd, 5, 21, 20, 5, &p);
+  CHECK(p.ax_hi - p.ax_lo >= STATS_AXIS_MIN_RANGE && p.ax_lo < 21 && p.ax_hi > 21,
+        "flat odd %d..%d", p.ax_lo, p.ax_hi);
+  CHECK(p.pitch == STATS_MAX_PITCH, "few events get the widest bars");
+
+  /* Extremes at 5 and 40 mph; the average is inside the axis even when the shown events
+   * are all on one side of it. */
+  uint8_t ext[] = {5, 40, 5, 40, 5};
+  stats_plot_compute(ext, 5, 22, 20, 5, &p);
+  CHECK(p.ax_lo == 4 && p.ax_hi == 42, "extremes %d..%d", p.ax_lo, p.ax_hi);
+  CHECK(stats_plot_bar_h(&p, 5, 68) >= 1 && stats_plot_bar_h(&p, 40, 68) < 68, "extreme bars");
+  uint8_t high_only[] = {30, 31, 32, 31, 30};
+  stats_plot_compute(high_only, 5, 12, 20, 5, &p);
+  CHECK(p.ax_lo <= 12 && p.ax_hi >= 32, "average included: %d..%d", p.ax_lo, p.ax_hi);
+
+  /* Only miscues in view, and a plot too narrow for a miscue. */
+  uint8_t miss[] = {0, 0, 0};
+  stats_plot_compute(miss, 3, 22, 20, 5, &p);
+  CHECK(p.shown == 3 && p.ax_hi - p.ax_lo >= STATS_AXIS_MIN_RANGE, "all miscues");
+  stats_plot_compute(miss, 3, 22, 1, 5, &p);
+  CHECK(p.shown == 0 && p.units == 0 && p.pitch == 5, "nothing fits");
+  stats_plot_compute(miss, 0, 22, 20, 5, &p);
+  CHECK(p.shown == 0, "no events");
+
+  /* The X is centered on the empty pixels between its neighbors: bars end at the previous
+   * slot's last bar pixel and start at the next slot, so the empty run is [x - 1, x + slot - 1]. */
+  uint8_t m[] = {20, 0, 20, 20, 20};
+  stats_plot_compute(m, 5, 20, 20, 5, &p);
+  int center, size;
+  stats_plot_miscue_x(&p, 1, &center, &size);
+  int slot = STATS_MISCUE_UNITS * p.pitch;
+  int left_bar_end = p.x[0] + p.pitch - 2;   /* last pixel of the bar before it */
+  int right_bar_start = p.x[1] + slot;       /* first pixel of the bar after it */
+  CHECK(2 * center == left_bar_end + right_bar_start, "X center %d between %d and %d", center,
+        left_bar_end, right_bar_start);
+  CHECK(size % 2 == 0 && size >= 4 && size <= 8, "X size %d", size);
+  CHECK(center - size / 2 > left_bar_end && center + size / 2 < right_bar_start,
+        "X clear of its neighbors: %d..%d", center - size / 2, center + size / 2);
+  for (int base = 4; base <= 6; base++) {  /* the base pitches of the three displays */
+    stats_plot_compute(m, 5, 20, 20, (uint8_t)base, &p);
+    stats_plot_miscue_x(&p, 1, &center, &size);
+    int s2 = STATS_MISCUE_UNITS * p.pitch;
+    CHECK(center - size / 2 - 1 > p.x[0] + p.pitch - 2 && center + size / 2 + 1 < p.x[1] + s2,
+          "X plus a 1 px halo clear of the bars at base pitch %d", base);
+  }
+}
+
+/* ------------------------------------------------------------------ stats layout */
+
+static bool prv_hit(const StatsRect *a, const StatsRect *b) {
+  return a->x < b->x + b->w && b->x < a->x + a->w && a->y < b->y + b->h && b->y < a->y + a->h;
+}
+
+/* Distance in pixels from a point to a rectangle; 0 inside. */
+static double prv_rect_dist(const StatsRect *r, int px, int py) {
+  double dx = px < r->x ? r->x - px : (px > r->x + r->w - 1 ? px - (r->x + r->w - 1) : 0);
+  double dy = py < r->y ? r->y - py : (py > r->y + r->h - 1 ? py - (r->y + r->h - 1) : 0);
+  return sqrt(dx * dx + dy * dy);
+}
+
+static void prv_layout_ok(const char *name, int w, int h, bool round) {
+  StatsLayout l;
+  stats_layout(w, h, round, &l);
+  static const StatsRectId PLOT[] = {SR_AVG_NUM, SR_AVG_CAP, SR_UNIT, SR_AXIS_HI, SR_AXIS_LO,
+                                     SR_PLOT, SR_AVG_LABEL, SR_LINE1, SR_LINE2};
+  static const StatsRectId FEW[] = {SR_AVG_NUM, SR_AVG_CAP, SR_UNIT, SR_COL0, SR_COL1,
+                                    SR_COL2, SR_COUNTS};
+  static const StatsRectId NONE[] = {SR_AVG_NUM, SR_EMPTY, SR_COUNTS};
+  const struct {
+    const StatsRectId *ids;
+    int n;
+    const char *mode;
+  } MODES[] = {{PLOT, 9, "plot"}, {FEW, 7, "few"}, {NONE, 3, "none"}};
+
+  CHECK(l.round == round && l.small == (!round && w < 180), "%s flags", name);
+  CHECK(l.capacity * l.base_pitch + 2 <= l.avg_x - (l.plot_left - 2), "%s plot before avg label",
+        name);
+  CHECK(l.plot_base > l.plot_top && l.plot_base - l.plot_top >= 40, "%s plot height", name);
+  CHECK(l.capacity * 8 <= 255, "%s offsets fit a byte", name);
+  for (int m = 0; m < 3; m++) {
+    for (int i = 0; i < MODES[m].n; i++) {
+      const StatsRect *a = &l.rect[MODES[m].ids[i]];
+      CHECK(a->w > 0 && a->h > 0, "%s %s rect %d size", name, MODES[m].mode, MODES[m].ids[i]);
+      for (int j = i + 1; j < MODES[m].n; j++) {
+        const StatsRect *b = &l.rect[MODES[m].ids[j]];
+        CHECK(!prv_hit(a, b), "%s %s: rect %d overlaps %d", name, MODES[m].mode,
+              MODES[m].ids[i], MODES[m].ids[j]);
+      }
+      int corners[4][2] = {{a->x, a->y}, {a->x + a->w - 1, a->y}, {a->x, a->y + a->h - 1},
+                           {a->x + a->w - 1, a->y + a->h - 1}};
+      for (int c = 0; c < 4; c++) {
+        int x = corners[c][0], y = corners[c][1];
+        if (l.round) {
+          double d = hypot(x - w / 2.0, y - h / 2.0);
+          CHECK(d <= l.circle_r - 4, "%s %s: rect %d corner %.1f px from the center", name,
+                MODES[m].mode, MODES[m].ids[i], d);
+        } else {
+          int edge = l.small ? 2 : l.rail + 4;
+          CHECK(x >= edge && x <= w - 1 - edge && y >= edge && y <= h - 1 - edge,
+                "%s %s: rect %d outside the screen margin", name, MODES[m].mode, MODES[m].ids[i]);
+        }
+      }
+      for (int p = 0; p < 6 && l.pocket_r; p++) {
+        double d = prv_rect_dist(a, l.pocket_x[p], l.pocket_y[p]);
+        CHECK(d - l.pocket_r >= 4, "%s %s: rect %d is %.1f px from pocket %d", name,
+              MODES[m].mode, MODES[m].ids[i], d - l.pocket_r, p);
+      }
+    }
+  }
+}
+
+static void test_stats_layout(void) {
+  prv_layout_ok("emery", 200, 228, false);
+  prv_layout_ok("gabbro", 260, 260, true);
+  prv_layout_ok("flint", 144, 168, false);
+  StatsLayout l;
+  stats_layout(200, 228, false, &l);
+  CHECK(l.pocket_r == 9 && l.pocket_x[0] == 12 && l.pocket_y[0] == 12 && l.pocket_x[1] == 187 &&
+            l.pocket_y[4] == 215,
+        "emery pockets on the cloth corners");
+  stats_layout(260, 260, true, &l);
+  CHECK(l.circle_r == 120 && l.pocket_r == 0, "gabbro ring");
+  stats_layout(144, 168, false, &l);
+  CHECK(l.rail == 0 && l.pocket_r == 0, "flint has no frame");
+}
+
 int main(void) {
   test_geometry();
   test_speed();
   test_goals_and_balls();
   test_detector();
+  test_session_stats();
+  test_stats_plot();
+  test_stats_layout();
   printf("%d checks, %d failures\n", s_checks, s_failures);
   return s_failures ? 1 : 0;
 }

@@ -4,6 +4,7 @@
 
 #include "../core/speed.h"
 #include "../ui/ball_window.h"
+#include "../ui/stats_window.h"
 #include "../ui/table_window.h"
 #include "../ui/theme.h"
 #include "audio_input.h"
@@ -16,6 +17,9 @@
 
 #define AUTO_STANDBY_S 60
 #define FEEDBACK_MS 1000
+/* Capture starts this long after the start pulse so the motor is not heard while the noise
+ * floor is measured. Provisional, longer than the long pulse; set on hardware (E-13). */
+#define START_VIBE_GUARD_MS 700
 #define SMALL_SCREEN (PBL_DISPLAY_WIDTH < 180)
 
 typedef enum { ST_STANDBY, ST_CALIBRATING, ST_READY, ST_ERROR } UiState;
@@ -29,8 +33,8 @@ static BallWindow *s_result;
 static UiState s_state;
 static ErrorKind s_error;
 static bool s_armed;           /* the user wants to listen; survives focus loss */
-static bool s_setup_open;
-static bool s_setup_was_armed;
+static bool s_overlay_open;
+static bool s_overlay_was_armed;
 static ReviewPhase s_review;
 static bool s_result_valid;
 static bool s_review_rearm;
@@ -39,6 +43,7 @@ static bool s_redraw_pending;  /* a clock redraw deferred while a break is being
 static AppTimer *s_standby_timer;
 static AppTimer *s_review_timer;
 static AppTimer *s_feedback_timer;
+static AppTimer *s_start_timer;  /* pending capture start while the start pulse plays */
 
 static void prv_start(void);
 static void prv_toggle(void);
@@ -89,10 +94,11 @@ static void prv_counts(char *buf, size_t len) {
 
 /* ------------------------------------------------------------------ status window */
 
+/* Includes the pending start: its state is Calibrating. */
 static bool prv_listening(void) { return s_state == ST_CALIBRATING || s_state == ST_READY; }
 
 static void prv_update_gesture(void) {
-  bool on = settings_get()->flick && !s_setup_open && s_review != REVIEW_FEEDBACK;
+  bool on = settings_get()->flick && !s_overlay_open && s_review != REVIEW_FEEDBACK;
   gesture_set_enabled(on, prv_flick);
 }
 
@@ -101,6 +107,7 @@ static void prv_refresh_status(void) {
   bool flick = settings_get()->flick;
   BallModel m;
   memset(&m, 0, sizeof(m));
+  m.up_hint = l10n_get(STR_STATS);
   m.down_hint = l10n_get(STR_TABLE);
   switch (s_state) {
     case ST_STANDBY:
@@ -169,15 +176,25 @@ static void prv_cancel(AppTimer **timer) {
 static void prv_stop_listening(void) {
   audio_input_stop();
   prv_cancel(&s_standby_timer);
+  prv_cancel(&s_start_timer);
+}
+
+/* A stop the user or a timeout asked for: disarm, Standby and the short pulse. Capture is
+ * already off, so the pulse is never heard (§8.4). */
+static void prv_stop_to_standby(void) {
+  prv_stop_listening();
+  s_armed = false;
+  prv_set_state(ST_STANDBY);
+  feedback_stopped();
 }
 
 static void prv_auto_standby(void *context) {
   s_standby_timer = NULL;
   BS_LOG(APP_LOG_LEVEL_INFO, "auto standby");
-  prv_stop_listening();
-  s_armed = false;
-  prv_set_state(ST_STANDBY);
+  prv_stop_to_standby();
 }
+
+static void prv_begin_capture(void);
 
 static void prv_open_review(bool valid, uint32_t mm_s);
 
@@ -198,10 +215,10 @@ static void prv_audio_event(BdEvent event) {
              valid ? "valid" : "indeterminate", (unsigned long)interval, (unsigned long)mm_s);
       if (valid && (mm_s < speed_mph_to_mm_per_s(SPEED_MIN_MPH) ||
                     mm_s > speed_mph_to_mm_per_s(SPEED_MAX_MPH))) {
-        prv_start();  /* outside the 5-40 mph limits: no result, keep listening */
+        prv_begin_capture();  /* outside the 5-40 mph limits: silently keep listening */
         return;
       }
-      feedback_break_detected();
+      feedback_break_detected(valid);
       prv_open_review(valid, mm_s);
       break;
     }
@@ -216,12 +233,13 @@ static void prv_audio_stopped(MicCaptureStopReason reason) {
     s_armed = false;
     s_error = ERR_PERMISSION;
     prv_set_state(ST_ERROR);
+    feedback_error();
   } else {
     prv_set_state(ST_STANDBY);  /* focus loss or interruption: stay armed (§5.6) */
   }
 }
 
-static void prv_start(void) {
+static void prv_begin_capture(void) {
   BreakGeometry g = geo_compute(settings_table());
   MicCaptureStartResult r = audio_input_start(&g, prv_audio_event, prv_audio_stopped);
   if (r == MicCaptureStartOk) {
@@ -245,62 +263,81 @@ static void prv_start(void) {
   }
   BS_LOG(APP_LOG_LEVEL_ERROR, "microphone start failed: %d", (int)r);
   prv_set_state(ST_ERROR);
+  feedback_error();
+}
+
+static void prv_start_guard_done(void *context) {
+  s_start_timer = NULL;
+  prv_begin_capture();
+}
+
+/* The single start path. With Vibrate on, the pulse plays first and capture follows after
+ * the guard, while the screen already shows Calibrating. */
+static void prv_start(void) {
+  if (!settings_get()->vibrate) {
+    prv_begin_capture();
+    return;
+  }
+  feedback_started();
+  s_armed = true;
+  prv_set_state(ST_CALIBRATING);
+  s_start_timer = app_timer_register(START_VIBE_GUARD_MS, prv_start_guard_done, NULL);
 }
 
 static void prv_toggle(void) {
-  if (s_setup_open || s_review != REVIEW_OFF) {
+  if (s_overlay_open || s_review != REVIEW_OFF) {
     return;
   }
   if (prv_listening()) {
-    prv_stop_listening();
-    s_armed = false;
-    prv_set_state(ST_STANDBY);
+    prv_stop_to_standby();
   } else {
     prv_start();
   }
 }
 
-/* ------------------------------------------------------------------ table setup */
+/* ------------------------------------------------------------------ overlays */
 
-static void prv_setup_closed(void) {
-  s_setup_open = false;
+/* Table setup and Stats are opened from the status screen. The microphone is off while either is
+ * open, and listening resumes through Calibrating when it closes (TBL-6, STA-1, STA-5). */
+typedef void (*OverlayOpen)(void (*on_closed)(void));
+
+static void prv_overlay_closed(void) {
+  s_overlay_open = false;
   prv_update_gesture();
-  if (s_setup_was_armed) {
+  if (s_overlay_was_armed) {
     prv_start();
   } else {
     prv_refresh_status();
   }
 }
 
-static void prv_open_setup(void) {
-  s_setup_was_armed = prv_listening();
-  if (s_setup_was_armed) {
+static void prv_open_overlay(OverlayOpen show) {
+  s_overlay_was_armed = prv_listening();
+  if (s_overlay_was_armed) {
     prv_stop_listening();
     prv_set_state(ST_STANDBY);
+    feedback_stopped();
   }
-  s_setup_open = true;
+  s_overlay_open = true;
   prv_update_gesture();
-  table_window_open(prv_setup_closed);
+  show(prv_overlay_closed);
 }
 
-static void prv_status_down(ClickRecognizerRef r, void *c) {
-  prv_open_setup();
-}
+static void prv_status_down(ClickRecognizerRef r, void *c) { prv_open_overlay(table_window_open); }
+static void prv_status_up(ClickRecognizerRef r, void *c) { prv_open_overlay(stats_window_open); }
 static void prv_status_select(ClickRecognizerRef r, void *c) { prv_toggle(); }
 static void prv_status_back(ClickRecognizerRef r, void *c) {
   if (prv_listening()) {
-    prv_stop_listening();
-    s_armed = false;
-    prv_set_state(ST_STANDBY);
+    prv_stop_to_standby();
   } else {
     window_stack_pop(true);
   }
 }
-/* Long Up is reserved on status screens. */
+/* Long Up is reserved on status screens; short Up opens Stats. */
 static void prv_reserved(ClickRecognizerRef r, void *c) {}
 
 static void prv_status_clicks(void *context) {
-  window_single_click_subscribe(BUTTON_ID_UP, prv_reserved);
+  window_single_click_subscribe(BUTTON_ID_UP, prv_status_up);
   window_single_click_subscribe(BUTTON_ID_SELECT, prv_status_select);
   window_single_click_subscribe(BUTTON_ID_DOWN, prv_status_down);
   window_single_click_subscribe(BUTTON_ID_BACK, prv_status_back);
@@ -502,7 +539,7 @@ static void prv_focus(bool in_focus) {
       prv_stop_listening();
       prv_set_state(ST_STANDBY);
     }
-  } else if (s_armed && s_state == ST_STANDBY && !s_setup_open && s_review == REVIEW_OFF) {
+  } else if (s_armed && s_state == ST_STANDBY && !s_overlay_open && s_review == REVIEW_OFF) {
     prv_start();
   }
   if (s_redraw_pending && !audio_input_timing()) {

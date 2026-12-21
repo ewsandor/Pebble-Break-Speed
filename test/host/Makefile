@@ -12,8 +12,10 @@ OUT := $(ROOT)/build/host-tests
 AUDIO := $(OUT)/audio
 LABELS ?= $(AUDIO)/labels.csv
 REAL := $(ROOT)/test/audio/recordings/labels.csv
-SOURCES := $(CORE)/break_detect.c $(CORE)/table_geometry.c $(CORE)/speed.c
-HEADERS := $(CORE)/break_detect.h $(CORE)/table_geometry.h $(CORE)/speed.h
+SOURCES := $(CORE)/break_detect.c $(CORE)/table_geometry.c $(CORE)/speed.c $(CORE)/session_stats.c \
+           $(CORE)/stats_plot.c $(CORE)/stats_layout.c
+HEADERS := $(CORE)/break_detect.h $(CORE)/table_geometry.h $(CORE)/speed.h $(CORE)/session_stats.h \
+           $(CORE)/stats_plot.h $(CORE)/stats_layout.h
 
 .PHONY: all test corpus fixtures clean
 all: test

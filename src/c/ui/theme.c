@@ -48,6 +48,24 @@ GColor theme_band(GoalBand band) {
   }
 }
 
+GColor theme_stats_bar(GoalBand band) {
+#if defined(PBL_COLOR)
+  switch (band) {
+    case BAND_AVERAGE:
+      return GColorMintGreen;
+    case BAND_FAIR:
+      return GColorYellow;
+    case BAND_POOR:
+      return GColorRed;
+    default:
+      return GColorWhite;  /* Excellent, and no goals */
+  }
+#else
+  (void)band;
+  return GColorBlack;
+#endif
+}
+
 GColor theme_on(GColor color) {
 #if defined(PBL_COLOR)
   if (gcolor_equal(color, GColorYellow) || gcolor_equal(color, GColorOrange)) {
