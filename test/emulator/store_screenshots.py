@@ -54,6 +54,13 @@ def capture(emu, out):
     shot("ready", settle=4.5, stripe="green")  # the Listening indicator has shrunk
     emu.run("emu-set-time", CLOCK)
     emu.sync()
+    emu.button("up")
+    emu.wait(r"stats opened kept=2")
+    time.sleep(0.8)
+    shot("stats", set_clock=False)
+    emu.button("back")
+    emu.wait(r"stats closed")
+    emu.wait(r"state Ready", timeout=10)
     emu.button("down")
     emu.wait(r"setup opened size=1 h=8 v=0")
     shot("table", set_clock=False)

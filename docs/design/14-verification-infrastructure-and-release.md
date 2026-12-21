@@ -9,7 +9,7 @@
 | Phone side | `node test/pkjs/settings.test.js`; `python3 test/pkjs/clay_selftest.py` | SETTINGS conversion and validation (including `VIBRATE`); the Vibrate toggle on the page; goal unit conversion and order on the Clay page | Implemented |
 | Emulator sanity | `python3 test/emulator/run.py`; `--release-smoke` | Launch; Up opens Stats and Back returns; Up while listening stops listening and resumes after Back; Select arms and cancels; Calibrating to Ready; synthetic breaks show the expected speed; Keep, Miscue, Back Discard and auto-keep return to Standby; result flick keeps and re-arms; 5–40 mph limits; Table opens unchanged, holds reverse axes or select previous size, arrows swap sides, cue ball touches the head rail, edits survive relaunch; wrist flick; one vibration of the right kind for each start and stop path (Select, flick, Back, setup open and close, result re-arm, valid break, permission denied and revoked), none for focus loss, ignored flicks, out-of-range speeds and leaving from Standby; capture starts only after the start pulse and guard delay; Select during the delay cancels the start; two flicks inside the debounce window toggle once; permission denied and revoked; Back stops listening or exits Standby/Error; screenshot colors on all platforms; release build launch and arm | Implemented |
 | Emulator comprehensive | `run.py --tier comprehensive` | Plus Stats timeout and trend plot, goals and solid balls, km/h, every table size at the default and two corner positions, focus loss, flick off, Vibrate off (no pulses, immediate capture, backlight on). Auto-standby's short pulse is not covered: the timeout is 60 s and is not shortened for tests | Implemented |
-| Store screenshots | `python3 test/emulator/store_screenshots.py` | Four screens per platform from a fixed state | Implemented |
+| Store screenshots | `python3 test/emulator/store_screenshots.py` | Five screens per platform (two results, Ready, Stats, Table) from a fixed state | Implemented |
 | Layout review | `python3 test/emulator/layout_review.py [--guides]`; Pillow | Every ball screen per platform, placed in the watch bezel art with the button centers marked (§7.2); reviewed by eye, not a gate | Implemented |
 
 - **Audio sources.** Synthetic WAV fixtures from a committed generator with fixed seeds;
@@ -66,7 +66,7 @@ pebble build -- --mode=debug    # debug:   build/break-speed-debug.pbw
 
 No separate store-capture mode is needed: store screenshots use the debug build, whose screens
 equal release, with a fixed clock and default settings (§14.3). The result screenshots show
-synthetic 12 and 17 MPH breaks, with goals unset.
+synthetic 12 and 17 MPH breaks, with goals unset. The Stats screen shows those two kept breaks.
 
 ### 14.5 Documentation (INF-6)
 
