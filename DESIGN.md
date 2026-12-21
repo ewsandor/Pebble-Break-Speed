@@ -156,6 +156,7 @@ These requirements supersede [docs/historical/REQUIREMENTS.md](docs/historical/R
 | RDY-8 | In Standby, when the flick is enabled, a line shall read "Flick wrist to begin". When the flick is disabled, that line shall be hidden. Errors show guidance instead. The line is hidden while listening. | §7.3, §7.4 |
 | RDY-9 | A missing microphone permission, a busy microphone and an unsupported watch shall each show an error with guidance. | §7.4 |
 | RDY-10 | Back in Ready or Calibrating shall stop listening and return to Standby. Back in Standby or Error shall exit the app. | §7.8 |
+| RDY-11 | Whenever recording starts, the app shall give a long vibration. Whenever it stops without a result, a short vibration. Whenever a start fails or recording stops on an error, a double vibration. The only exception is a stop caused by focus loss. When Vibrate is off, the app shall not vibrate; the backlight still turns on. | §5.2, §8.4 |
 
 ### 2.8 Break result
 
@@ -164,7 +165,7 @@ These requirements supersede [docs/historical/REQUIREMENTS.md](docs/historical/R
 | BRK-1 | The speed shall be shown in whole units: one digit centered below 10, capped at 99, and "--" when indeterminate. The unit is a small label at the bottom-right of the number inside the stripe, hidden with "--". | §7.5 |
 | BRK-2 | Units shall be MPH (default) or km/h. | §9.1 |
 | BRK-3 | A result shall take the color and style of the pool ball with its number: 1–8 solid yellow, blue, red, purple, orange, green, maroon and black; 9–15 striped in the same colors; repeating every 15 (16 is the 1 ball). Three optional goals, entered in the selected unit, override the color and show a quality label: Excellent at or above (green), Fair below (yellow), Poor below (maroon); solid or striped still follows the number. Results between Fair and Excellent are labeled Average and keep the ball color. Without goals, no quality label is shown. "--" is a black stripe. Black-and-white displays always use a black stripe. | §7.1, §7.5, §9.1 |
-| BRK-4 | On detection the app shall give a short vibration and turn on the backlight, honoring OS settings. | §8.4 |
+| BRK-4 | A valid break shall give a long vibration and an indeterminate result a double vibration. Both turn on the backlight, honoring OS settings. | §8.4 |
 | BRK-5 | Select ("Keep") keeps a valid break; on an indeterminate one, Select ("Retry") discards it and re-arms through Calibrating to Ready. Down ("Miscue") counts a miscue. Back ("Discard", "Skip" on flint), labeled beside the physical Back button, discards any result without changing statistics or counts. The auto-keep timeout keeps a valid break and discards an indeterminate one. Up and long Up are reserved. | §5.4, §7.8 |
 | BRK-6 | The auto-keep timeout shall be selectable: Never, 1, 5, 10, 15 (default), 30 or 60 s. Any button press restarts it. | §9.1 |
 | BRK-7 | Keep and Miscue shall show brief feedback, then return to Standby with the microphone off. Discard shall return directly to Standby. | §7.7 |
@@ -187,7 +188,7 @@ These requirements supersede [docs/historical/REQUIREMENTS.md](docs/historical/R
 
 | ID | Requirement | Design |
 |---|---|---|
-| PH-1 | A Clay settings page shall provide units, goals, the wrist flick, the auto-keep timeout, About and Credits. It shall be short and self-explanatory. | §9.1 |
+| PH-1 | A Clay settings page shall provide units, goals, the wrist flick, vibration, the auto-keep timeout, About and Credits. It shall be short and self-explanatory. | §9.1 |
 | PH-2 | The phone shall send settings only when they are saved. | §9.3 |
 
 ### 2.11 Artwork
@@ -487,9 +488,13 @@ sequenceDiagram
   participant D as Detector
   participant U as Ball window
   User->>C: Wrist flick or Select
+  C->>U: Show Calibrating in yellow
+  opt Vibrate on
+    C->>User: Long pulse
+    C->>C: Wait START_VIBE_GUARD_MS
+  end
   C->>A: Start capture
   alt Start succeeded
-    C->>U: Show Calibrating in yellow
     loop Every 20 ms frame
       A->>D: Process samples
     end
@@ -498,10 +503,19 @@ sequenceDiagram
     C->>C: Start the one minute auto standby timer
   else Permission denied
     C->>U: Show the permission error
+    C->>User: Double pulse
   else Busy or unavailable
     C->>U: Show the error with its reason
+    C->>User: Double pulse
   end
 ```
+
+The motor is audible to the microphone, so capture never runs while a pulse plays. With
+Vibrate on, every start gives the long pulse first, shows Calibrating at once and starts
+capture after `START_VIBE_GUARD_MS` (provisional, 700 ms, E-13); the 0.5 s Calibrating minimum
+counts from the capture start. A stop during that delay cancels the pending start, gives the
+short pulse (which cancels the long one) and returns to Standby. A start error found after the
+delay gives the double pulse. With Vibrate off, capture starts immediately.
 
 Calibrating lasts at least 0.5 s and at most 2 s, ending when the noise floor moves less than
 1/16 over a frame. These values are provisional (E-4).
@@ -527,12 +541,13 @@ sequenceDiagram
   D-->>C: Impulse pair found
   C->>A: Stop capture
   C->>G: Speed from interval and table setup
-  C->>F: Short vibration and backlight
+  C->>F: Long vibration (valid) or double (indeterminate), and backlight
   C->>U: Slide in the break result from the right
 ```
 
 The detector only reports pairs inside the 5–40 mph window (§6.3). A pair spoiled by a suspected
-drop is shown as "--".
+drop is shown as "--". A pair outside 5–40 mph is ignored silently: capture restarts without a
+pulse and listening continues.
 
 ### 5.4 Review, Keep, Miscue and Discard
 
@@ -556,7 +571,7 @@ sequenceDiagram
   U->>C: Review finished
   C->>U: Slide in Standby from the left
   opt Review ended with a wrist flick or Retry
-    C->>C: Restart capture through Calibrating
+    C->>C: Long pulse, then restart capture through Calibrating (§5.2)
   end
 ```
 
@@ -595,13 +610,16 @@ sequenceDiagram
   participant U as Ball window
   OS-->>A: Stopped by focus loss or interruption
   A->>C: Capture lost
-  C->>U: Show Standby and remember the armed state
+  C->>U: Show Standby and remember the armed state, no pulse
   OS-->>C: Focus regained
-  C->>A: Start capture again if still armed
+  C->>C: Long pulse, then start capture again if still armed (§5.2)
   OS-->>A: Stopped because the permission was revoked
   A->>C: Permission revoked
-  C->>U: Show the permission error
+  C->>U: Show the permission error and give the double pulse
 ```
+
+Focus loss gives no pulse: the OS alert is already vibrating. Table setup opening while
+listening stops capture with the short pulse; closing it re-arms with the long pulse.
 
 ### 5.7 State machine
 
@@ -629,7 +647,11 @@ stateDiagram-v2
   Error --> [*]: Back
 ```
 
-The microphone is on only in Calibrating and Ready. Focus loss returns to Standby and remembers
+The microphone is on only in Calibrating and Ready, and with Vibrate on only after the start
+pulse and `START_VIBE_GUARD_MS` (the screen shows Calibrating during that delay). Every
+transition into Calibrating gives the long pulse. Every transition from Calibrating or Ready to
+Standby gives the short pulse, except focus loss (none) and a break (§8.4); a transition to
+Error gives the double pulse. Focus loss returns to Standby and remembers
 the armed state (§5.6). An indeterminate result that is discarded skips Feedback.
 
 ---
@@ -1008,19 +1030,43 @@ The settings page is in §9.1.
   focus returns (`app_focus_service`).
 - After the permission is revoked, it shows the permission error and does not retry by itself.
 - After 1 minute in Ready without a break, capture stops and the app returns to Standby. The
-  timer starts each time Ready is entered. `AUTO_STANDBY_S` is a compile-time constant.
+  timer starts each time Ready is entered. `AUTO_STANDBY_S` is a compile-time constant. The
+  stop gives the short pulse.
+- Every start goes through one path in the controller that gives the long pulse and, with
+  Vibrate on, starts capture after `START_VIBE_GUARD_MS` (§5.2).
 
 ### 8.3 Wrist flick (RDY-3)
 
 `gesture.c` subscribes to shake events while the flick is enabled and a Standby, Calibrating,
 Ready, Error or Break result screen is shown. Status-screen events toggle listening; result-screen
-events keep and re-arm. Events during setup and feedback are ignored. If field use shows false triggers from cue
-strokes (E-10), the setting's default becomes Off.
+events keep and re-arm. Events during setup and feedback are ignored, without a pulse. If
+field use shows false triggers from cue strokes (E-10), the setting's default becomes Off.
 
-### 8.4 Detection feedback (BRK-4)
+The motor might read as a shake and toggle listening in a loop. Shakes within
+`GESTURE_DEBOUNCE_MS` (provisional, 800 ms, longer than the long pulse; E-13) of the last
+accepted flick or of the last vibration are dropped.
 
-The app calls `vibes_short_pulse()` and `light_enable_interaction()`, which honors the user's
-backlight settings. Capture has already stopped, so the vibration cannot be heard as an impulse.
+### 8.4 Vibration and detection feedback (RDY-11, BRK-4)
+
+Standard SDK patterns only, no custom `VibePattern`. `feedback.c` has one entry point per
+meaning and honors the Vibrate setting (`VIBRATE`, default on); it logs one line per pulse
+(`vibe long`, `vibe short`, `vibe double`).
+
+| Pattern | Call | Meaning | Events |
+|---|---|---|---|
+| Long | `vibes_long_pulse()` | Recording started, or a valid break | Start by flick or Select; re-arm after a result (flick or Retry); restart after table setup closes or focus returns while armed; valid break |
+| Short | `vibes_short_pulse()` | Recording stopped normally | Stop by flick, Select or Back; 1-minute auto-standby; table setup opened while listening |
+| Double | `vibes_double_pulse()` | Failure | A start fails; permission revoked while listening; indeterminate result ("--") |
+
+No pulse: a stop caused by focus loss, flicks the app ignores (setup, feedback, flick off),
+speeds outside 5–40 mph (ignored, listening continues) and leaving the app from Standby or
+Error. `light_enable_interaction()` runs on every detection, honoring the user's backlight
+settings, even when Vibrate is off.
+
+The app never vibrates while capture runs: the microphone hears the motor. Stops, breaks and
+errors turn capture off first. For starts see §5.2: pulse, then `START_VIBE_GUARD_MS`
+(provisional, 700 ms; the SDK does not publish the pattern lengths), then capture. The short
+pulse calls `vibes_cancel()` first, so a stop during the delay is the latest thing felt.
 
 ### 8.5 Power
 
@@ -1044,6 +1090,7 @@ backlight settings. Capture has already stopped, so the vibration cannot be hear
 | | Fair below (MPH): "Yellow" | `GOAL_FAIR` | Blank |
 | | Poor below (MPH): "Maroon" | `GOAL_POOR` | Blank |
 | Controls | Flick wrist to start and stop listening: "Pressing Select always works." | `FLICK` | On |
+| | Vibrate: "Buzz when listening starts or stops and when a break is detected." | `VIBRATE` | On |
 | | Keep a result automatically after: Never, 1, 5, 10, 15, 30 seconds, 1 minute | `REVIEW_S` | 15 seconds |
 | About | Version, MIT license, © Edward Sandor, repository link, privacy note, "a training aid, not a measuring instrument" | — | — |
 | Credits | Libraries, artwork and references (§13) | — | — |
@@ -1065,6 +1112,7 @@ The page as built, rendered with Clay 1.1.0 by `tools/clay_preview.js`:
 | `GOAL_EXC`, `GOAL_FAIR`, `GOAL_POOR` | uint8 | Whole units in the selected unit; 0 = not set |
 | `FLICK` | uint8 | 0 off, 1 on |
 | `REVIEW_S` | uint8 | Auto-keep seconds; 0 = never |
+| `VIBRATE` | uint8 | 0 off, 1 on |
 
 One message, SETTINGS, goes from the phone to the watch. The watch sends nothing.
 
@@ -1085,6 +1133,10 @@ uses its persisted copy.
 When key 4 is absent, valid legacy positions from key 3 are loaded with the horizontal index
 doubled, preserving the physical placement. Key 4 takes precedence on subsequent launches.
 Failed table reads and writes are logged; a failed write is not treated as saved.
+
+`vibrate` is the last field of the settings struct. A blob written before it existed is
+shorter; the defaults are loaded first, so the field stays on and the other settings are kept.
+`PERSIST_VERSION` is therefore unchanged.
 
 Audio, results and statistics are never persisted.
 
@@ -1110,7 +1162,8 @@ error. `package.json` declares the permission.
 | `layer_get_unobstructed_bounds` | Listening-indicator layout (§7.2) |
 | `accel_tap_service_subscribe` | Wrist flick (§8.3) |
 | `app_focus_service_subscribe_handlers` | Restart after focus loss (§8.2) |
-| `vibes_short_pulse`, `light_enable_interaction` | Detection feedback (§8.4) |
+| `vibes_long_pulse`, `vibes_short_pulse`, `vibes_double_pulse`, `vibes_cancel`, `light_enable_interaction` | Vibration and detection feedback (§8.4) |
+| `app_timer_register` | Start guard delay (§5.2) and flick debounce (§8.3) |
 | `clock_is_24h_style`, `tick_timer_service_subscribe` | Clock |
 | `window_long_click_subscribe` | Long Select |
 | `PropertyAnimation`, `window_stack_push` | Slides (§7.8) |
@@ -1198,9 +1251,9 @@ Clay is an npm dependency in `package.json`. No submodules are needed.
 |---|---|---|---|
 | Host unit (C) | `make -C test/host`; gcc, no SDK | Detector on synthetic signals (impulse pairs, noise, clipping, discontinuities, re-triggers, calibration); geometry against §6.4; units, rounding, 99 cap; goal bands; ball sequence | Implemented |
 | Audio regression | `make -C test/host corpus` | Detection rate, onset error and reading on labeled WAVs: 15 synthetic fixtures now; recordings with E-1 (`LABELS=`) | Implemented |
-| Phone side | `node test/pkjs/settings.test.js`; `python3 test/pkjs/clay_selftest.py` | SETTINGS conversion and validation; goal unit conversion and order on the Clay page | Implemented |
-| Emulator sanity | `python3 test/emulator/run.py`; `--release-smoke` | Launch; reserved Up; Select arms and cancels; Calibrating to Ready; synthetic breaks show the expected speed; Keep, Miscue, Back Discard and auto-keep return to Standby; result flick keeps and re-arms; 5–40 mph limits; Table opens unchanged, holds reverse axes or select previous size, arrows swap sides, cue ball touches the head rail, edits survive relaunch; wrist flick; permission denied and revoked; Back stops listening or exits Standby/Error; screenshot colors on all platforms; release build launch and arm | Implemented |
-| Emulator comprehensive | `run.py --tier comprehensive` | Plus goals and solid balls, km/h, every table size at the default and two corner positions, focus loss, flick off | Implemented |
+| Phone side | `node test/pkjs/settings.test.js`; `python3 test/pkjs/clay_selftest.py` | SETTINGS conversion and validation (including `VIBRATE`); the Vibrate toggle on the page; goal unit conversion and order on the Clay page | Implemented |
+| Emulator sanity | `python3 test/emulator/run.py`; `--release-smoke` | Launch; reserved Up; Select arms and cancels; Calibrating to Ready; synthetic breaks show the expected speed; Keep, Miscue, Back Discard and auto-keep return to Standby; result flick keeps and re-arms; 5–40 mph limits; Table opens unchanged, holds reverse axes or select previous size, arrows swap sides, cue ball touches the head rail, edits survive relaunch; wrist flick; one vibration of the right kind for each start and stop path (Select, flick, Back, setup open and close, result re-arm, valid break, permission denied and revoked), none for focus loss, ignored flicks, out-of-range speeds and leaving from Standby; capture starts only after the start pulse and guard delay; Select during the delay cancels the start; two flicks inside the debounce window toggle once; permission denied and revoked; Back stops listening or exits Standby/Error; screenshot colors on all platforms; release build launch and arm | Implemented |
+| Emulator comprehensive | `run.py --tier comprehensive` | Plus goals and solid balls, km/h, every table size at the default and two corner positions, focus loss, flick off, Vibrate off (no pulses, immediate capture, backlight on). Auto-standby's short pulse is not covered: the timeout is 60 s and is not shortened for tests | Implemented |
 | Store screenshots | `python3 test/emulator/store_screenshots.py` | Four screens per platform from a fixed state | Implemented |
 | Layout review | `python3 test/emulator/layout_review.py [--guides]`; Pillow | Every ball screen per platform, placed in the watch bezel art with the button centers marked (§7.2); reviewed by eye, not a gate | Implemented |
 
@@ -1213,6 +1266,8 @@ Clay is an npm dependency in `package.json`. No submodules are needed.
   `emu-tap`, `emu-mic`, `emu-permission`, AppMessage and the REPL, and check its log and
   screenshot colors. Emulator frame timing jitters more than hardware, so a break that reads
   "--" is replayed once.
+- The emulator reads the drop fixture as a valid break, so the double pulse for "--" and the Retry re-arm are not covered there. The emulator cannot feel or hear the motor. The vibration tests check the software path (log
+  order and kind) only, not pickup by the microphone (E-13).
 - No AI tool is part of any test, gate or runtime path.
 
 ### 14.2 Physical verification (BAS-4)
@@ -1282,6 +1337,8 @@ synthetic 12 and 17 MPH breaks, with goals unset.
 | R-6 | Microphone drain is too high | Medium | Medium | Standby at launch; 1-minute auto-standby (E-5) |
 | R-7 | The user does not allow the microphone on the app's page | Medium | High | Error text; README setup step |
 | R-8 | Firmware older than 4.44.3 | Medium | High | "Not supported" error with an update hint |
+| R-9 | The motor is heard by the microphone during calibration | Medium | High | Capture starts only after the start pulse and `START_VIBE_GUARD_MS`; other pulses play with capture off (E-13) |
+| R-10 | The motor reads as a shake and re-triggers the flick | Medium | Medium | `GESTURE_DEBOUNCE_MS` window after each flick and vibration (E-13) |
 
 ---
 
@@ -1303,6 +1360,7 @@ No product decisions are open. These items need measurement or data:
 | E-10 | Shake-gesture false triggers during cue strokes; confirm the flick default | §8.3, R-4 |
 | E-11 | Confirm the Listening-indicator heights on hardware (emulator: 38, 30, about 36 px) | §3, §7.2 |
 | E-12 | Confirm the button rows on hardware, for example from a photo of each watch showing a test pattern (emulator art: emery 40/112/188, flint 23/85/145, gabbro Up and Down about 24° from the center line) | §7.2 |
+| E-13 | On hardware: set `START_VIBE_GUARD_MS` (provisional 700 ms) and `GESTURE_DEBOUNCE_MS` (provisional 800 ms); confirm the Calibrating noise floor is unchanged by the start pulse and that the motor does not re-trigger the flick; confirm the three patterns are easy to tell apart on the wrist while holding a cue | §5.2, §8.3, §8.4, R-9, R-10 |
 
 ---
 
