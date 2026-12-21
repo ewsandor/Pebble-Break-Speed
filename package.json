@@ -10,7 +10,7 @@
     "@rebble/clay": "1.1.0"
   },
   "pebble": {
-    "displayName": "Break Speed",
+    "displayName": "Pool Break Speed",
     "uuid": "71d61886-1b28-47eb-b9fd-6950a78119e0",
     "sdkVersion": "3",
     "enableMultiJS": true,
@@ -34,7 +34,8 @@
       "GOAL_FAIR",
       "GOAL_POOR",
       "FLICK",
-      "REVIEW_S"
+      "REVIEW_S",
+      "VIBRATE"
     ],
     "resources": {
       "media": [

@@ -24,9 +24,9 @@ from run import AUDIO, PBW, ROOT, SIZES, Emulator, Failure, Suite, build  # noqa
 
 CLOCK = "21:34:00"
 GOALS = {"UNITS": 0, "GOAL_EXC": 25, "GOAL_FAIR": 18, "GOAL_POOR": 12, "FLICK": 1,
-         "REVIEW_S": 0}
+         "REVIEW_S": 0, "VIBRATE": 1}
 DEFAULTS = {"UNITS": 0, "GOAL_EXC": 0, "GOAL_FAIR": 0, "GOAL_POOR": 0, "FLICK": 1,
-            "REVIEW_S": 15}
+            "REVIEW_S": 15, "VIBRATE": 1}
 
 
 def capture(emu, out):

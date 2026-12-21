@@ -17,7 +17,8 @@ static TableSetup s_saved_table;
 static SettingsChangedHandler s_on_change;
 
 static Settings prv_defaults(void) {
-  return (Settings){.units = UNIT_MPH, .goals = {0, 0, 0}, .flick = 1, .review_s = 15};
+  return (Settings){.units = UNIT_MPH, .goals = {0, 0, 0}, .flick = 1, .review_s = 15,
+                    .vibrate = 1};
 }
 
 static bool prv_valid_review(int32_t s) {
@@ -46,6 +47,9 @@ static void prv_sanitize(Settings *s) {
   }
   if (s->flick > 1) {
     s->flick = def.flick;
+  }
+  if (s->vibrate > 1) {
+    s->vibrate = def.vibrate;
   }
   if (!prv_valid_review(s->review_s)) {
     s->review_s = def.review_s;
@@ -132,9 +136,13 @@ static void prv_inbox(DictionaryIterator *iter, void *context) {
   if (prv_read_int(iter, MESSAGE_KEY_REVIEW_S, &v)) {
     next.review_s = (uint8_t)(prv_valid_review(v) ? v : s_settings.review_s);
   }
+  if (prv_read_int(iter, MESSAGE_KEY_VIBRATE, &v)) {
+    next.vibrate = v ? 1 : 0;
+  }
   prv_sanitize(&next);
-  BS_LOG(APP_LOG_LEVEL_INFO, "settings units=%d goals=%d/%d/%d flick=%d review=%d", next.units,
-         next.goals.excellent, next.goals.fair, next.goals.poor, next.flick, next.review_s);
+  BS_LOG(APP_LOG_LEVEL_INFO, "settings units=%d goals=%d/%d/%d flick=%d review=%d vibrate=%d",
+         next.units, next.goals.excellent, next.goals.fair, next.goals.poor, next.flick,
+         next.review_s, next.vibrate);
   if (memcmp(&next, &s_settings, sizeof(next)) != 0) {
     s_settings = next;
     persist_write_data(PERSIST_SETTINGS, &s_settings, sizeof(s_settings));
