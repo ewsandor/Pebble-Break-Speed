@@ -263,6 +263,22 @@ static void test_detector(void) {
         "re-trigger %d", r.event.type);
   free(s.pcm);
 
+  /* A loud cue strike rings for about 200 ms (phone recordings, E-1); bumps in the ring-down
+   * must not pass for the rack impact. */
+  prv_signal_init(&s, 2.0, 10, 40);
+  prv_click(&s, first, 30000, 3000, 0.05);
+  prv_click(&s, first + 1100, 2500, 2500, 0.004);
+  prv_click(&s, first + 1700, 3500, 4000, 0.004);
+  prv_click(&s, first + 2300, 3000, 3500, 0.004);
+  prv_click(&s, first + interval, 25000, 5000, 0.004);
+  r = prv_run(&d, &s, -1);
+  CHECK(r.event.type == BD_BREAK &&
+            labs((long)r.event.first_onset - (long)first) <= 8 &&
+            labs((long)r.event.second_onset - (long)(first + interval)) <= 16,
+        "ring-down bumps %d, onsets %llu %llu", r.event.type,
+        (unsigned long long)r.event.first_onset, (unsigned long long)r.event.second_onset);
+  free(s.pcm);
+
   /* Pairs outside the 5-40 mph window give no result. */
   prv_signal_init(&s, 3.0, 4, 80);
   prv_click(&s, first, 9000, 3000, 0.0025);

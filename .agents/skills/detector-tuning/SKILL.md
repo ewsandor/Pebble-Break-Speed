@@ -32,6 +32,7 @@ reading is more than 1 mph off.
 | `floor_shift` | Noise-floor tracking; larger is slower | The floor follows bursts of noise |
 | `threshold_multiple` | Onset above k × floor | False onsets in steady noise, or missed soft strikes |
 | `threshold_min` | Absolute onset minimum | Quiet rooms trigger on small clicks |
+| `rise_ratio`, `low_shift` | Onset also needs envelope above ratio × recent minimum (minimum rises with this shift) | Ring-down bumps pass for the rack impact (too low), or a second strike during a loud ring-down is missed (too high) |
 | `holdoff_ms` | Ring-down ignored after an onset | Clatter re-triggers; keep it well below the 40 mph interval (about 52 ms on 7-ft) |
 | `calibration_min_ms`, `calibration_max_ms` | Calibrating duration | The floor is not settled at Ready |
 

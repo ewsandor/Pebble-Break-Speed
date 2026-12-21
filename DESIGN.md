@@ -670,7 +670,11 @@ flowchart LR
 3. **Noise floor**: tracked slowly while no impulse is active. Calibrating lasts until this
    estimate settles (E-4).
 4. **Onset detection**: an impulse starts when the envelope exceeds a multiple of the noise
-   floor and an absolute minimum. A hold-off ignores the ring-down.
+   floor, an absolute minimum, and a multiple of the recent envelope minimum (the rise rule). A
+   hold-off ignores the first ring-down; the rise rule rejects the rest. A loud cue strike on a
+   phone rings above the absolute minimum for about 200 ms, and bumps in that ring-down passed
+   for the rack impact (readings about 4 mph high) until the rise rule was added. The noise
+   floor is not updated while the envelope is above its threshold.
 5. **Onset refinement**: the onset is the first sample whose filtered magnitude crossed the
    threshold since the envelope was last below half of it, so the envelope's rise time does not
    delay the onset.
@@ -688,11 +692,24 @@ starting values in `bd_default_tuning()`, to be replaced from labeled recordings
 | Envelope attack, release | Shift 1; shift 6 (about 4 ms) |
 | Noise-floor tracking | Shift 11 (about 128 ms) |
 | Threshold | 8 × noise floor, at least 1000 (filtered units) |
+| Rise rule | Envelope at least 6 × its recent minimum (`rise_ratio`); the minimum falls at once and rises with shift 10, about 64 ms (`low_shift`) |
+| Stale first crossing | Dropped after 2 ms without the envelope following |
 | Hold-off | 20 ms |
 | Calibration | 0.5 s minimum, 2 s maximum (E-4) |
 
 On the synthetic fixtures (§14.1) every expected break is found, with onset errors up to
 0.3 ms. This checks the software only; it is not accuracy evidence.
+
+**First recordings (E-1).** Five breaks and one miscue, recorded with a Samsung S22+ in a quiet
+basement (48 kHz, converted to 16 kHz mono), phone on the rail beside the bridge hand; the table
+size and cue ball position were not recorded. Both onsets are clipped, 193–220 ms apart. The
+noise floor is about 60 filtered units and footsteps and shuffling stay under 600, below the
+1000 minimum. Before the rise rule the detector paired the cue strike with a ring-down bump
+135–150 ms later in all five breaks and with 90 ms in the miscue. With it, every break gives the
+labeled pair and the miscue gives none, for `rise_ratio` 4 to 32 and `low_shift` 8 to 11, so the
+chosen 6 and 10 sit inside the plateau. The phone level (both strikes at full scale) says
+nothing about the watch microphone: the rise ratio is relative, the 1000 minimum is not (E-3).
+The speeds the phone app showed (13–15 mph) were not an independent reference.
 
 ### 6.3 Rejection and integrity (MEA-7, MEA-8)
 
@@ -1296,7 +1313,7 @@ No product decisions are open. These items need measurement or data:
 | E-3 | Characterize the watch microphone and the onset jitter of cue strikes and rack impacts | §6.5, R-2 |
 | E-4 | Noise-floor settling time, which sets the Calibrating duration | §5.2 |
 | E-5 | Microphone power draw on each platform; confirm the 1-minute auto-standby | §8.5, R-6 |
-| E-6 | False-trigger and missed-break rates in a busy pool hall; revisit the 5 mph minimum | R-3, R-5 |
+| E-6 | False-trigger and missed-break rates in a busy pool hall; revisit the 5 mph minimum. The filters do not reject speech or music: two loud syllables or beats 50–900 ms apart pair as a break (synthetic check, 3000 peak and above) | R-3, R-5 |
 | E-7 | Verify table dimensions against the current BCA equipment specification | §6.4 |
 | E-8 | Tune stripe, cloth and text colors on hardware | §7.1 |
 | E-9 | Measure per-frame CPU and heap on flint hardware (emulator sizes are in §11.1) | §11 |
