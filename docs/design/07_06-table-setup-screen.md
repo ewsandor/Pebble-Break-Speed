@@ -1,7 +1,16 @@
 ### 7.6 Table setup screen (TBL-1 … TBL-4)
 
-- **Layout**: foot (rack) at the top, head (kitchen) at the bottom. Rectangular displays fill the
-  screen; gabbro draws a 146×206 px table on dark gray. Not to scale.
+- **Layout**: foot (rack) at the top, head (kitchen) at the bottom. The table is not to scale.
+  Rectangular displays give the table the left of the screen (138 px on emery, 98 px on flint);
+  the right edge holds the button labels. Gabbro draws a 134×180 px table at x 42 on dark gray,
+  so its corners stay inside the circle with the labels to its right. A 146×206 table cannot
+  keep its corners in the circle off center.
+- **Button labels**: right-aligned in a column at the right edge, level with their buttons
+  (the Up, Select and Down rows of §7.2), and never over the rail. The labels show what each
+  button does now: "Length" (Up, the table size); "Left" or "Right" (Select, horizontal
+  position, following the direction arrows); "Back" or "Forward" (Down, vertical position: "Back"
+  moves toward the head rail, "Forward" toward the head string). Gothic 18 Bold, else 14 Bold,
+  else an abbreviation ("Len", "Fwd") on flint and where a word does not fit.
 - **Rails**: `GColorWindsorTan` wood, 12 px (9 px on flint). **Pockets**: six black circles.
   **Diamonds**: small light dots, three per half long rail and three per short rail.
 - **Strings**: dashed lines through the second diamonds from each end.

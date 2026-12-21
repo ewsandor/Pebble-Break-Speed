@@ -55,6 +55,13 @@ typedef enum {
   STR_SIZE_8,
   STR_SIZE_8_5,
   STR_SIZE_9,
+  STR_LENGTH,           /* Up label on table setup */
+  STR_LENGTH_SHORT,     /* "Len" */
+  STR_LEFT,             /* Select label on table setup, while the cue moves left */
+  STR_RIGHT,            /* Select label on table setup, while the cue moves right */
+  STR_FORWARD,          /* Down label on table setup, while the cue moves toward the head string */
+  STR_FORWARD_SHORT,    /* "Fwd" */
+  STR_BACK_MOVE,        /* Down label on table setup, while the cue moves toward the head rail */
   STR_ID_COUNT
 } StringId;
 

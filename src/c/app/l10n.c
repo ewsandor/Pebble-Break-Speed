@@ -58,6 +58,13 @@ static const char *const EN_US[STR_ID_COUNT] = {
     [STR_SIZE_8] = "8-Foot",
     [STR_SIZE_8_5] = "8½-Foot",
     [STR_SIZE_9] = "9-Foot",
+    [STR_LENGTH] = "Length",
+    [STR_LENGTH_SHORT] = "Len",
+    [STR_LEFT] = "Left",
+    [STR_RIGHT] = "Right",
+    [STR_FORWARD] = "Forward",
+    [STR_FORWARD_SHORT] = "Fwd",
+    [STR_BACK_MOVE] = "Back",
 };
 
 static const char *const *s_table = EN_US;

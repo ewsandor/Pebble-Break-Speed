@@ -3,6 +3,7 @@
 #include "../app/l10n.h"
 #include "../app/log.h"
 #include "../app/settings.h"
+#include "layout.h"
 #include "theme.h"
 
 #define SETUP_IDLE_MS 5000
@@ -15,6 +16,42 @@ static bool s_horizontal_reverse;
 static bool s_vertical_reverse;
 
 /* ------------------------------------------------------------------ drawing */
+
+static GSize prv_size(const char *t, GFont f) {
+  return graphics_text_layout_get_content_size(t, f, GRect(0, 0, 400, 100),
+                                               GTextOverflowModeTrailingEllipsis,
+                                               GTextAlignmentLeft);
+}
+
+/* Largest Gothic Bold from index start that fits w; Gothic 14 Bold when none does. */
+static GFont prv_fit(const char *t, int w, int start, int *line_h) {
+  static const char *const KEYS[] = {FONT_KEY_GOTHIC_24_BOLD, FONT_KEY_GOTHIC_18_BOLD,
+                                     FONT_KEY_GOTHIC_14_BOLD};
+  static const int HEIGHTS[] = {24, 18, 14};
+  for (int i = start; i < 3; i++) {
+    GFont f = fonts_get_system_font(KEYS[i]);
+    if (prv_size(t, f).w <= w) {
+      *line_h = HEIGHTS[i];
+      return f;
+    }
+  }
+  *line_h = 14;
+  return fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+}
+
+/* A button label, right-aligned at right and centered on cy (DESIGN.md §7.6). The abbreviation
+ * is used when the full word does not fit w. */
+static void prv_label(GContext *ctx, StringId full, StringId abbrev, int right, int w, int cy) {
+  int lh = 14;
+  const char *text = l10n_get(full);
+  GFont f = prv_fit(text, w, 1, &lh);
+  if (prv_size(text, f).w > w) {
+    text = l10n_get(abbrev);
+  }
+  graphics_context_set_text_color(ctx, GColorWhite);
+  graphics_draw_text(ctx, text, f, GRect(right - w, cy - lh / 2 - lh / 5, w, lh + 8),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
+}
 
 /* Ball of diameter d centered on c. Stripes are white with a band, horizontal (angle 0) or
  * vertical (90); 45-degree bands are illegible at this size. */
@@ -109,12 +146,20 @@ static void prv_update(Layer *layer, GContext *ctx) {
   GRect full = layer_get_bounds(layer);
   const bool round = PBL_IF_ROUND_ELSE(true, false);
   const bool small = full.size.w < 180;
+  /* Button rows and the right edge shared with the ball screens (DESIGN.md §7.2). */
+  BallLayout bl = layout_ball(full, full);
+  const int label_w = small ? 40 : 52;
+  const int label_gap = small ? 4 : 6;
+  const int label_right = bl.down_right;
   graphics_context_set_fill_color(ctx, round ? PBL_IF_COLOR_ELSE(GColorDarkGray, GColorWhite)
                                              : GColorBlack);
   graphics_fill_rect(ctx, full, 0, GCornerNone);
 
-  /* Not to scale: rect displays are filled; round uses the largest comfortable rectangle. */
-  GRect outer = round ? GRect((full.size.w - 146) / 2, (full.size.h - 206) / 2, 146, 206) : full;
+  /* Not to scale. Rect: the table takes the left of the display and the labels the right. Round:
+   * the table is narrower than the circle is wide, so its corners stay inside it and the labels
+   * have room on the right. */
+  GRect outer = round ? GRect(42, (full.size.h - 180) / 2, 134, 180)
+                      : GRect(0, 0, label_right - label_w - label_gap, full.size.h);
   int rail = small ? 9 : 12;
   GRect cloth = grect_inset(outer, GEdgeInsets(rail));
   int cx0 = cloth.origin.x, cy0 = cloth.origin.y;
@@ -170,9 +215,9 @@ static void prv_update(Layer *layer, GContext *ctx) {
 
   static const StringId SIZE_LABEL[TABLE_SIZE_COUNT] = {STR_SIZE_7, STR_SIZE_8, STR_SIZE_8_5,
                                                         STR_SIZE_9};
-  GFont f = fonts_get_system_font(small ? FONT_KEY_GOTHIC_18_BOLD : FONT_KEY_GOTHIC_24_BOLD);
-  int lh = small ? 18 : 24;
   int lw = cloth.size.w - 2 * (pr + 4);
+  int lh = 14;
+  GFont f = prv_fit(l10n_get(SIZE_LABEL[t->size]), lw, small ? 1 : 0, &lh);
   graphics_context_set_text_color(ctx, line);
   graphics_draw_text(ctx, l10n_get(SIZE_LABEL[t->size]), f,
                      GRect(cx0 + pr + 4, mid_y - lh / 2 - lh / 5, lw, lh + 8),
@@ -194,18 +239,28 @@ static void prv_update(Layer *layer, GContext *ctx) {
   int hint_offset = ball_r + 9;
   int hint_x = cue.x + (s_horizontal_reverse ? -hint_offset : hint_offset);
   int hint_y = cue.y + (s_vertical_reverse ? -hint_offset : hint_offset);
-  if (hint_x < 4) {
-    hint_x = 4;
-  } else if (hint_x > full.size.w - 5) {
-    hint_x = full.size.w - 5;
+  int min_x = outer.origin.x + 4, max_x = outer.origin.x + outer.size.w - 5;
+  int min_y = outer.origin.y + 4, max_y = outer.origin.y + outer.size.h - 5;
+  if (hint_x < min_x) {
+    hint_x = min_x;
+  } else if (hint_x > max_x) {
+    hint_x = max_x;
   }
-  if (hint_y < 4) {
-    hint_y = 4;
-  } else if (hint_y > full.size.h - 5) {
-    hint_y = full.size.h - 5;
+  if (hint_y < min_y) {
+    hint_y = min_y;
+  } else if (hint_y > max_y) {
+    hint_y = max_y;
   }
   prv_direction_hint(ctx, GPoint(hint_x, cue.y), false, s_horizontal_reverse);
   prv_direction_hint(ctx, GPoint(cue.x, hint_y), true, s_vertical_reverse);
+
+  /* Each label names the direction its button moves the cue ball now (Select: horizontal,
+   * Down: vertical). Up changes the table length. */
+  prv_label(ctx, STR_LENGTH, STR_LENGTH_SHORT, label_right, label_w, bl.up_hint_cy);
+  prv_label(ctx, s_horizontal_reverse ? STR_LEFT : STR_RIGHT, s_horizontal_reverse ? STR_LEFT : STR_RIGHT,
+            label_right, label_w, bl.center.y);
+  prv_label(ctx, s_vertical_reverse ? STR_FORWARD : STR_BACK_MOVE,
+            s_vertical_reverse ? STR_FORWARD_SHORT : STR_BACK_MOVE, label_right, label_w, bl.down_cy);
 }
 
 /* ------------------------------------------------------------------ behavior */
