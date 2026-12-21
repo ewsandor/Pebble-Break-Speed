@@ -40,10 +40,14 @@ More screens for every platform are in [DESIGN.md §7.9](DESIGN.md#79-mockups).
 
 | Button | Ready / Standby screen | Break result | Table setup |
 |---|---|---|---|
-| Up | Reserved | Reserved | Next size (hold: previous) |
+| Up | Stats: open session statistics (stops listening) | Reserved | Next size (hold: previous) |
 | Select | Begin / Cancel listening | Keep; Retry with "--" (listen again) | Move left–right (hold: reverse direction) |
 | Down | Table: open setup | Miscue | Move toward/away from head rail (hold: reverse direction) |
 | Back | Stop listening; otherwise exit | Discard and return | Return |
+
+The Stats page shows the session average, high and low, and (from 5 kept breaks) a trend plot
+with one bar per kept break and a red X per miscue. It closes with Back or after 10 s without a
+button press; stopping a listen to view it re-arms through calibration afterwards.
 
 Start listening by flicking your wrist or pressing Select. Place the cue ball on the position
 shown, then break. The result appears with a short vibration; press Select to keep it or Down

@@ -53,6 +53,12 @@ def capture(emu, out):
     emu.run("emu-set-time", CLOCK)
     shot("standby", settle=0.5)
     emu.sync()
+    emu.button("up")
+    emu.wait(r"stats opened kept=0")
+    shot("stats-empty", settle=0.8)
+    emu.button("back")
+    emu.wait(r"stats closed")
+    emu.sync()
     emu.button("select")
     emu.wait(r"state Calibrating")
     shot("calibrating")  # the full-width Listening banner is still up
@@ -68,8 +74,29 @@ def capture(emu, out):
     shot("result-average-solid")
     press_and_shot("down", "miscue")
     emu.wait(r"review closed standby", timeout=10)
-    # "--" needs a dropped frame, which the emulator produces only by chance: best effort.
+    emu.sync()
+    emu.button("up")  # stops listening, like table setup
+    emu.wait(r"stats opened kept=1 miscues=1")
+    shot("stats-few", settle=0.8)
+    emu.button("back")
+    emu.wait(r"stats closed")
     suite.listen()
+    # Five kept breaks bring in the trend plot, with the miscue as an X.
+    for wav, mph in (("noisy-8ft-20mph.wav", 20), ("hum-8ft-25mph.wav", 25),
+                     ("clean-8ft-25mph.wav", 25), ("noisy-8ft-20mph.wav", 20)):
+        suite.play_break(AUDIO / wav, mph)
+        emu.button("select")
+        emu.wait(r"review closed standby", timeout=10)
+        suite.listen()
+    emu.sync()
+    emu.button("up")
+    emu.wait(r"stats opened kept=5 miscues=1")
+    shot("stats-plot", settle=0.8)
+    emu.button("back")
+    emu.wait(r"stats closed")
+    emu.wait(r"state Ready", timeout=10)
+    # "--" needs a dropped frame, which the emulator produces only by chance: best effort.
+    # Ready here: Stats re-armed on closing.
     for attempt in range(3):
         emu.sync()
         emu.mic(AUDIO / "drop-8ft-25mph.wav")

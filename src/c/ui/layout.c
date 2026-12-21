@@ -36,6 +36,8 @@ BallLayout layout_ball(GRect full, GRect unobstructed) {
   l.up_cy = l.top_cy;
   l.down_cy = stripe_bottom + 12;
   l.down_right = w - 26;
+  l.up_hint_cy = l.stripe.origin.y - 12;  /* mirrors the Down hint about the center line */
+  l.up_right = w - 26;
   l.info_cy = l.down_cy + 21;
   l.info_w = 175;
   l.bottom_cy = l.info_cy + 20;
@@ -64,6 +66,8 @@ BallLayout layout_ball(GRect full, GRect unobstructed) {
   l.info_w = w - 2 * l.margin;
   l.down_cy = l.small ? FLINT_DOWN_CY : EMERY_DOWN_CY;
   l.down_right = w - l.margin;
+  l.up_hint_cy = l.up_cy;
+  l.up_right = w - l.margin;
   l.bottom_cy = indicator_y + reserve / 2;
   if (l.bottom_cy < l.down_cy + 18) {
     l.bottom_cy = l.down_cy + 18;

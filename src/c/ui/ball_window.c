@@ -162,11 +162,17 @@ static void prv_draw_ball(GContext *ctx, const BallLayout *l, const BallModel *m
       info_x += back_width + l->gap;
     }
     int info_w = w - l->margin - info_x;
+    if (m->up_hint) {
+      info_w -= prv_text_size(m->up_hint, bold).w + l->gap;  /* the Up hint takes the right */
+    }
     const char *info = m->top[0] ? m->top : (m->info[0] ? m->info : NULL);
     if (info) {
       prv_secondary(ctx, info, info_w, info_x, info_w, l->info_cy,
                     m->back_hint ? GTextAlignmentRight : GTextAlignmentLeft, ink);
     }
+  }
+  if (m->up_hint) {
+    prv_text(ctx, m->up_hint, bold, 0, l->up_right, l->up_hint_cy, 18, GTextAlignmentRight, ink);
   }
   if (m->down_hint) {
     prv_text(ctx, m->down_hint, bold, 0, l->down_right, l->down_cy, 18, GTextAlignmentRight, ink);

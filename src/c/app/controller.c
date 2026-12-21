@@ -4,6 +4,7 @@
 
 #include "../core/speed.h"
 #include "../ui/ball_window.h"
+#include "../ui/stats_window.h"
 #include "../ui/table_window.h"
 #include "../ui/theme.h"
 #include "audio_input.h"
@@ -29,8 +30,8 @@ static BallWindow *s_result;
 static UiState s_state;
 static ErrorKind s_error;
 static bool s_armed;           /* the user wants to listen; survives focus loss */
-static bool s_setup_open;
-static bool s_setup_was_armed;
+static bool s_overlay_open;
+static bool s_overlay_was_armed;
 static ReviewPhase s_review;
 static bool s_result_valid;
 static bool s_review_rearm;
@@ -92,7 +93,7 @@ static void prv_counts(char *buf, size_t len) {
 static bool prv_listening(void) { return s_state == ST_CALIBRATING || s_state == ST_READY; }
 
 static void prv_update_gesture(void) {
-  bool on = settings_get()->flick && !s_setup_open && s_review != REVIEW_FEEDBACK;
+  bool on = settings_get()->flick && !s_overlay_open && s_review != REVIEW_FEEDBACK;
   gesture_set_enabled(on, prv_flick);
 }
 
@@ -101,6 +102,7 @@ static void prv_refresh_status(void) {
   bool flick = settings_get()->flick;
   BallModel m;
   memset(&m, 0, sizeof(m));
+  m.up_hint = l10n_get(STR_STATS);
   m.down_hint = l10n_get(STR_TABLE);
   switch (s_state) {
     case ST_STANDBY:
@@ -248,7 +250,7 @@ static void prv_start(void) {
 }
 
 static void prv_toggle(void) {
-  if (s_setup_open || s_review != REVIEW_OFF) {
+  if (s_overlay_open || s_review != REVIEW_OFF) {
     return;
   }
   if (prv_listening()) {
@@ -260,32 +262,35 @@ static void prv_toggle(void) {
   }
 }
 
-/* ------------------------------------------------------------------ table setup */
+/* ------------------------------------------------------------------ overlays */
 
-static void prv_setup_closed(void) {
-  s_setup_open = false;
+/* Table setup and Stats are opened from the status screen. The microphone is off while either is
+ * open, and listening resumes through Calibrating when it closes (TBL-6, STA-1, STA-5). */
+typedef void (*OverlayOpen)(void (*on_closed)(void));
+
+static void prv_overlay_closed(void) {
+  s_overlay_open = false;
   prv_update_gesture();
-  if (s_setup_was_armed) {
+  if (s_overlay_was_armed) {
     prv_start();
   } else {
     prv_refresh_status();
   }
 }
 
-static void prv_open_setup(void) {
-  s_setup_was_armed = prv_listening();
-  if (s_setup_was_armed) {
+static void prv_open_overlay(OverlayOpen show) {
+  s_overlay_was_armed = prv_listening();
+  if (s_overlay_was_armed) {
     prv_stop_listening();
     prv_set_state(ST_STANDBY);
   }
-  s_setup_open = true;
+  s_overlay_open = true;
   prv_update_gesture();
-  table_window_open(prv_setup_closed);
+  show(prv_overlay_closed);
 }
 
-static void prv_status_down(ClickRecognizerRef r, void *c) {
-  prv_open_setup();
-}
+static void prv_status_down(ClickRecognizerRef r, void *c) { prv_open_overlay(table_window_open); }
+static void prv_status_up(ClickRecognizerRef r, void *c) { prv_open_overlay(stats_window_open); }
 static void prv_status_select(ClickRecognizerRef r, void *c) { prv_toggle(); }
 static void prv_status_back(ClickRecognizerRef r, void *c) {
   if (prv_listening()) {
@@ -296,11 +301,11 @@ static void prv_status_back(ClickRecognizerRef r, void *c) {
     window_stack_pop(true);
   }
 }
-/* Long Up is reserved on status screens. */
+/* Long Up is reserved on status screens; short Up opens Stats. */
 static void prv_reserved(ClickRecognizerRef r, void *c) {}
 
 static void prv_status_clicks(void *context) {
-  window_single_click_subscribe(BUTTON_ID_UP, prv_reserved);
+  window_single_click_subscribe(BUTTON_ID_UP, prv_status_up);
   window_single_click_subscribe(BUTTON_ID_SELECT, prv_status_select);
   window_single_click_subscribe(BUTTON_ID_DOWN, prv_status_down);
   window_single_click_subscribe(BUTTON_ID_BACK, prv_status_back);
@@ -502,7 +507,7 @@ static void prv_focus(bool in_focus) {
       prv_stop_listening();
       prv_set_state(ST_STANDBY);
     }
-  } else if (s_armed && s_state == ST_STANDBY && !s_setup_open && s_review == REVIEW_OFF) {
+  } else if (s_armed && s_state == ST_STANDBY && !s_overlay_open && s_review == REVIEW_OFF) {
     prv_start();
   }
   if (s_redraw_pending && !audio_input_timing()) {

@@ -18,6 +18,8 @@ typedef struct {
   int16_t top_cy;       /* round: statistics line under the clock */
   int16_t info_cy;      /* rect: the Up/Back row; round: first line below the stripe */
   int16_t info_w;
+  int16_t up_hint_cy;   /* the Up hint; rect: the Up/Back row, round: level with the Down hint */
+  int16_t up_right;
   int16_t down_cy;
   int16_t down_right;
   int16_t bottom_cy;    /* microphone off only: instruction, guidance or session count */

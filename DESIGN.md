@@ -150,7 +150,7 @@ These requirements supersede [docs/historical/REQUIREMENTS.md](docs/historical/R
 | RDY-2 | The states are Standby (S), Calibrating (C), Ready (R) and Error (E). The microphone shall be on only in Calibrating and Ready. | §5.7, §7.4 |
 | RDY-3 | A short Select press shall start and stop listening. A wrist flick (the SDK shake gesture) shall do the same when enabled; it is enabled by default. | §8.3 |
 | RDY-4 | After 1 minute in Ready without a break, the app shall return to Standby. The timer starts each time Ready is entered. | §8.2 |
-| RDY-5 | Down shall be labeled "Table" and open table setup. Select shall be labeled "Begin" in Standby, "Cancel" while listening, and "Retry" in Error. Up shall be reserved and unlabeled. | §7.3 |
+| RDY-5 | Down shall be labeled "Table" and open table setup. Select shall be labeled "Begin" in Standby, "Cancel" while listening, and "Retry" in Error. Up shall be labeled "Stats" and open the Stats page (STA-1). | §7.3 |
 | RDY-6 | A centered clock shall honor the user's 12- or 24-hour preference. | §7.3 |
 | RDY-7 | The last kept speed shall be shown below the stripe, and hidden until a break is kept. | §7.3 |
 | RDY-8 | In Standby, when the flick is enabled, a line shall read "Flick wrist to begin". When the flick is disabled, that line shall be hidden. Errors show guidance instead. The line is hidden while listening. | §7.3, §7.4 |
@@ -189,6 +189,16 @@ These requirements supersede [docs/historical/REQUIREMENTS.md](docs/historical/R
 |---|---|---|
 | PH-1 | A Clay settings page shall provide units, goals, the wrist flick, the auto-keep timeout, About and Credits. It shall be short and self-explanatory. | §9.1 |
 | PH-2 | The phone shall send settings only when they are saved. | §9.3 |
+
+### 2.10a Stats
+
+| ID | Requirement | Design |
+|---|---|---|
+| STA-1 | Short Up on Standby, Ready and Error shall open a Stats page and, if listening, stop listening; closing it re-arms through Calibrating when listening was active. The page closes on Back or after 10 s without a press; any other press restarts the timer. | §7.10 |
+| STA-2 | The page shall show the session average (or "--"), the high and low of kept breaks, and the kept and miscue counts. With fewer than 5 kept breaks it shall show High, Low and Last instead of a plot; with none it shall say "No breaks yet". | §7.10 |
+| STA-3 | From 5 kept breaks it shall plot a trend of the last 64 events: one bar per kept break, oldest to newest, a dashed average line, a mark on the newest, and a red X (black on flint) per miscue in sequence. Bars use goal colors on color displays. No standard deviation shall be shown. | §7.10 |
+| STA-4 | Nothing on the page shall overlap or be clipped by the display shape, pockets or the Listening indicator. Emery and gabbro reuse the table colors (rails and pockets; brown ring around a green circle); flint is plain. | §7.10 |
+| STA-5 | Session statistics shall remain in memory only and shall be lost on exit. | §9.4 |
 
 ### 2.11 Artwork
 
@@ -349,6 +359,7 @@ flowchart TB
   subgraph UI["ui"]
     ball["ball_window.c<br/>standby, ready, result, feedback"]
     table["table_window.c<br/>setup"]
+    stw["stats_window.c<br/>stats page"]
     theme["theme.c<br/>color roles"]
     layout["layout.c<br/>sections, button rows, round"]
   end
@@ -425,8 +436,8 @@ the 16ths of the width and 32nds of the length are exact.
 ```
 src/c/main.c              Entry point
 src/c/app/                controller, audio_input, gesture, feedback, settings, session, l10n, log.h
-src/c/ui/                 ball_window, table_window, theme, layout
-src/c/core/               break_detect, table_geometry, speed (portable C99)
+src/c/ui/                 ball_window, table_window, stats_window, theme, layout
+src/c/core/               break_detect, table_geometry, speed, session_stats, stats_plot, stats_layout (portable C99)
 src/pkjs/index.js         Clay setup and settings forwarding
 src/pkjs/config.js        Clay page definition, About and Credits
 src/pkjs/custom-clay.js   Goal units and order on the page
@@ -838,7 +849,7 @@ the bottom left, clear of the right-aligned hint.
 
 | Section | emery (px) | flint (px) | Content | Button |
 |---|---|---|---|---|
-| Top | 57 | 42 | Clock, centered; below it the Up/Back row at y 40 (flint 28): Back hint left, info line beside it (right-aligned after a Back hint, otherwise left-aligned); Up is reserved and unlabeled | Back, Up |
+| Top | 57 | 42 | Clock, centered; below it the Up/Back row at y 40 (flint 28): Back hint left, info line beside it (right-aligned after a Back hint, otherwise left-aligned); Up is labeled "Stats" (right-aligned) | Back, Up |
 | Stripe | 114 | 84 | Label (left); circle with the glyph; Select hint (right); unit (right of the circle, low) | Select |
 | Bottom | 57 | 42 | Down hint, right-aligned, at y 188 (flint 142); below it, with the microphone off, the bottom line (instruction, error guidance or session count), centered | Down |
 
@@ -881,7 +892,7 @@ flint uses abbreviations for labels that do not fit in Gothic 14 Bold: "Stby", "
 | Circle | `S`, `C`, `R` or `E` |
 | Left of the circle | State label |
 | Select hint | "Begin" in Standby, "Cancel" while listening, "Retry" in Error |
-| Up hint | None; reserved |
+| Up hint | "Stats" |
 | Down hint | "Table" |
 | Info line | "Last 24 MPH", hidden until a break is kept |
 | Bottom line, microphone off | "Flick wrist to begin" when enabled; otherwise blank; error guidance in the Error state |
@@ -950,14 +961,36 @@ Each shows for 1 s, then Standby slides in from the left. A flick Keep then star
 
 | Screen | Up | Select | Down | Back |
 |---|---|---|---|---|
-| Standby, Ready, Error | Reserved | Begin / Cancel listening; Retry in Error | Table: open setup unchanged | Stop listening; otherwise exit |
+| Standby, Ready, Error | Stats | Begin / Cancel listening; Retry in Error | Table: open setup unchanged | Stop listening; otherwise exit |
 | Table setup | Next size; hold: previous | Step horizontal; hold: reverse direction | Step vertical; hold: reverse direction | Return |
 | Break result | Reserved | Keep (Retry with "--": discard and re-arm) | Miscue | Discard |
 | Feedback | — | — | — | — |
 
-Long Up is reserved outside table setup. A detected break slides in from the right; every return to
+Long Up is reserved outside table setup. Stats ignores Up. A detected break slides in from the right; every return to
 Standby/Ready slides in from the left; table setup opens with the standard window push. No
 animation runs while a break is being timed.
+
+### 7.10 Stats page (STA-1…STA-5)
+
+Opened by Up from Standby, Ready or Error (`ui/stats_window.c`). Geometry comes from the portable
+`core/stats_layout.c` and is unit-tested for overlaps, the display shape and the pockets;
+`core/stats_plot.c` computes the bars. The session history is `core/session_stats.c`: totals plus a
+ring of the last 64 events (a `uint16_t` speed in mm/s per kept break, 0 for a miscue; about
+130 B).
+
+- **Frame.** Emery: green cloth with wood rails and six pockets, no separators. Gabbro: a 10 px
+  brown ring around the green circle. Flint: plain black or white.
+- **Plot.** Axis range from the low and high (rounded to even values, minimum span 4, average
+  included). A bar is one unit wide, a miscue two; the pitch grows to 8 px for few events. Bars:
+  Excellent white, Average mint green, Fair yellow, Poor bright red (this page only; the result
+  screen keeps maroon); white when no goals apply; black on flint. The average line is yellow and
+  dashed, drawn dark where it crosses a bar (one pass over the bars). The newest event has a small
+  marker below the axis. A miscue is a red X (flint: black, 1 px) with a white halo, centered in
+  its slot and drawn after the bars so neighbors never clip it.
+- **Fewer than 5 kept breaks:** High, Low and Last columns; no breaks: "No breaks yet".
+- **Buttons.** Back closes; every other press restarts the 10 s timer.
+
+Physical colors and flint X legibility are checked on hardware (§16).
 
 ### 7.9 Mockups
 
@@ -1199,7 +1232,7 @@ Clay is an npm dependency in `package.json`. No submodules are needed.
 | Host unit (C) | `make -C test/host`; gcc, no SDK | Detector on synthetic signals (impulse pairs, noise, clipping, discontinuities, re-triggers, calibration); geometry against §6.4; units, rounding, 99 cap; goal bands; ball sequence | Implemented |
 | Audio regression | `make -C test/host corpus` | Detection rate, onset error and reading on labeled WAVs: 15 synthetic fixtures now; recordings with E-1 (`LABELS=`) | Implemented |
 | Phone side | `node test/pkjs/settings.test.js`; `python3 test/pkjs/clay_selftest.py` | SETTINGS conversion and validation; goal unit conversion and order on the Clay page | Implemented |
-| Emulator sanity | `python3 test/emulator/run.py`; `--release-smoke` | Launch; reserved Up; Select arms and cancels; Calibrating to Ready; synthetic breaks show the expected speed; Keep, Miscue, Back Discard and auto-keep return to Standby; result flick keeps and re-arms; 5–40 mph limits; Table opens unchanged, holds reverse axes or select previous size, arrows swap sides, cue ball touches the head rail, edits survive relaunch; wrist flick; permission denied and revoked; Back stops listening or exits Standby/Error; screenshot colors on all platforms; release build launch and arm | Implemented |
+| Emulator sanity | `python3 test/emulator/run.py`; `--release-smoke` | Launch; Up opens Stats and Back returns; Up while listening stops listening and resumes after Back; Select arms and cancels; Calibrating to Ready; synthetic breaks show the expected speed; Keep, Miscue, Back Discard and auto-keep return to Standby; result flick keeps and re-arms; 5–40 mph limits; Table opens unchanged, holds reverse axes or select previous size, arrows swap sides, cue ball touches the head rail, edits survive relaunch; wrist flick; permission denied and revoked; Back stops listening or exits Standby/Error; screenshot colors on all platforms; release build launch and arm | Implemented |
 | Emulator comprehensive | `run.py --tier comprehensive` | Plus goals and solid balls, km/h, every table size at the default and two corner positions, focus loss, flick off | Implemented |
 | Store screenshots | `python3 test/emulator/store_screenshots.py` | Four screens per platform from a fixed state | Implemented |
 | Layout review | `python3 test/emulator/layout_review.py [--guides]`; Pillow | Every ball screen per platform, placed in the watch bezel art with the button centers marked (§7.2); reviewed by eye, not a gate | Implemented |
@@ -1303,6 +1336,7 @@ No product decisions are open. These items need measurement or data:
 | E-10 | Shake-gesture false triggers during cue strokes; confirm the flick default | §8.3, R-4 |
 | E-11 | Confirm the Listening-indicator heights on hardware (emulator: 38, 30, about 36 px) | §3, §7.2 |
 | E-12 | Confirm the button rows on hardware, for example from a photo of each watch showing a test pattern (emulator art: emery 40/112/188, flint 23/85/145, gabbro Up and Down about 24° from the center line) | §7.2 |
+| E-13 | Check the Stats page on hardware: bar and X colors (bright red Poor, mint, yellow), flint 1 px X legibility, 10 s timeout feel, Up while listening | §7.10 |
 
 ---
 

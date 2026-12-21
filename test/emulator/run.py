@@ -40,6 +40,11 @@ PALETTE = {
 }
 # Stripe height: half the display on rect (between the Up/Back and Down rows), 3/8 on round.
 STRIPE = {"emery": 228 // 2, "flint": 168 // 2, "gabbro": 260 * 3 // 8}
+# Stats screen (DESIGN.md §7.x): a point on the cloth clear of text, and the plot area
+# (x0, y0, x1, y1) in display pixels.
+STATS_CLOTH = {"emery": (100, 70), "flint": (72, 55), "gabbro": (130, 95)}
+STATS_PLOT = {"emery": (44, 74, 172, 154), "flint": (26, 48, 142, 114),
+              "gabbro": (66, 104, 220, 176)}
 DEFAULTS = {"UNITS": 0, "GOAL_EXC": 0, "GOAL_FAIR": 0, "GOAL_POOR": 0, "FLICK": 1, "REVIEW_S": 15}
 FATAL = re.compile(r"app fault|app crash|assert(?:ion)? failed|panic|Traceback", re.IGNORECASE)
 
@@ -153,6 +158,21 @@ class Emulator:
         got = self.color_at(path, bx, by)
         if got != background:
             raise Failure(f"{path.name}: background is {got}, expected {background}")
+
+    def check_stats(self, path, kept_text=None):
+        """The Stats screen is on the cloth: green, or white on flint (STA-2)."""
+        want = "white" if self.platform == "flint" else "green"
+        got = self.color_at(path, *STATS_CLOTH[self.platform])
+        if got != want:
+            raise Failure(f"{path.name}: Stats cloth is {got}, expected {want}")
+
+    def count_in_plot(self, path, color):
+        """Pixels of a role color inside the Stats plot area."""
+        x0, y0, x1, y1 = STATS_PLOT[self.platform]
+        image = pngread.read(path)
+        return sum(1 for y in range(y0, y1) for x in range(x0, x1)
+                   if min(PALETTE, key=lambda k: sum((a - b) ** 2 for a, b in
+                                                     zip(PALETTE[k], image.pixel(x, y)))) == color)
 
     def set_table(self, size, hpos, vpos):
         """Moves the table setup to the target with the setup buttons, correcting from the
@@ -291,9 +311,19 @@ class Suite:
             e.settings(**DEFAULTS)
             e.set_table(1, 8, 0)
             e.sync()
-            e.button("up")
-            e.expect_quiet(r"setup opened", 1)
             e.check_ball(e.screenshot("standby"), "standby")
+
+        @case("Up opens Stats (no breaks yet); Back returns to Standby")
+        def _():
+            e.sync()
+            e.button("up")
+            e.wait(r"stats opened kept=0 miscues=0")
+            time.sleep(0.8)
+            e.check_stats(e.screenshot("stats-empty"))
+            e.button("back")
+            e.wait(r"stats closed")
+            e.expect_quiet(r"state Calibrating|Heap Usage for App", 1)
+            e.check_ball(e.screenshot("standby-after-stats"), "standby")
 
         @case("short Select arms: Calibrating then Ready")
         def _():
@@ -305,6 +335,9 @@ class Suite:
         def _():
             self.play_break(AUDIO / "clean-8ft-25mph.wav", 25)
             e.check_ball(e.screenshot("result-25"), "blue")
+            e.sync()
+            e.button("up")  # reserved on a result: Stats does not open (BRK-5)
+            e.expect_quiet(r"stats opened", 0.8)
             e.button("select")
             e.wait(r"kept \d+ mm/s")
             e.wait(r"review closed standby", timeout=10)
@@ -319,6 +352,20 @@ class Suite:
             e.wait(r"miscue")
             e.wait(r"review closed standby", timeout=10)
             self.listen()
+
+        @case("Up in Ready stops listening and opens Stats; Back resumes")
+        def _():
+            e.sync()
+            e.button("up")
+            e.wait(r"state Standby")
+            e.wait(r"stats opened kept=1 miscues=1")
+            time.sleep(0.8)
+            e.check_stats(e.screenshot("stats-few"))
+            e.expect_quiet(r"state Calibrating", 0.5)  # still off while Stats is open
+            e.button("back")
+            e.wait(r"stats closed")
+            e.wait(r"state Calibrating")
+            e.wait(r"state Ready", timeout=10)
 
         @case("Discard changes neither kept breaks nor miscues")
         def _():
@@ -559,6 +606,57 @@ class Suite:
                    for x in range(w // 4, w * 3 // 4)):
                 raise Failure("Standby instruction is visible with flick disabled")
             e.settings(FLICK=1)
+
+        @case("Stats times out after 10 s; a press restarts the timer", tiers=("comprehensive",))
+        def _():
+            e.sync()  # Standby here: the flick case before it left listening off
+            e.button("up")
+            e.wait(r"stats opened")
+            time.sleep(6)
+            e.button("select")  # any press restarts the timer
+            e.expect_quiet(r"stats idle close", 6)
+            e.wait(r"stats idle close", timeout=8)
+            e.wait(r"stats closed")
+            e.check_ball(e.screenshot("standby-after-idle"), "standby")
+
+        @case("Stats trend plot with a miscue and goals", tiers=("comprehensive",))
+        def _():
+            self.listen()
+            e.settings(GOAL_EXC=25, GOAL_FAIR=18, GOAL_POOR=12)
+            # The app may have restarted since the miscue, so keep five breaks to be sure of a plot
+            # (STATS_PLOT_MIN) and take the miscue from the Miscue button.
+            for wav, mph in ((AUDIO / "clean-8ft-25mph.wav", 25), (AUDIO / "noisy-8ft-20mph.wav", 20),
+                             (AUDIO / "hum-8ft-25mph.wav", 25), (AUDIO / "clean-8ft-25mph.wav", 25),
+                             (AUDIO / "noisy-8ft-20mph.wav", 20)):
+                self.play_break(wav, mph)
+                e.button("select")
+                e.wait(r"review closed standby", timeout=10)
+                self.listen()
+            self.play_break(AUDIO / "hum-8ft-25mph.wav", 25)
+            e.button("down")  # a miscue in the middle of the session, then one more break
+            e.wait(r"review closed standby", timeout=10)
+            self.listen()
+            self.play_break(AUDIO / "clean-8ft-25mph.wav", 25)
+            e.button("select")
+            e.wait(r"review closed standby", timeout=10)
+            self.listen()
+            e.sync()
+            e.button("up")
+            e.wait(r"stats opened kept=(\d+) miscues=(\d+)")
+            time.sleep(0.8)
+            path = e.screenshot("stats-plot")
+            e.check_stats(path)
+            # The plot has bars and, from the earlier miscue, an X (red; black on flint).
+            bars = e.count_in_plot(path, "black" if e.platform == "flint" else "white")
+            if bars < 40:
+                raise Failure(f"Stats plot shows too few bar pixels: {bars}")
+            if e.platform != "flint" and e.count_in_plot(path, "red") < 4:
+                raise Failure("Stats plot shows no miscue X")
+            e.button("back")
+            e.wait(r"stats closed")
+            e.wait(r"state Ready", timeout=10)
+            e.settings(GOAL_EXC=0, GOAL_FAIR=0, GOAL_POOR=0)
+            self.stop_listening()
 
         @case("Back in Ready stops listening; Back in Standby exits")
         def _():
