@@ -21,6 +21,14 @@ typedef enum {
   STR_CANCEL,
   STR_RETRY,
   STR_TABLE,
+  STR_STATS,            /* Up hint on Standby/Ready */
+  STR_STATS_AVG,        /* "AVG": the average on the Stats screen */
+  STR_STATS_AVG_LINE,   /* "avg": label of the average line in the plot */
+  STR_STATS_HIGH,
+  STR_STATS_LOW,
+  STR_STATS_LAST,
+  STR_STATS_HILO_FMT,   /* "High %d · Low %d" */
+  STR_NO_BREAKS,        /* "No breaks yet" */
   STR_DISCARD,
   STR_DISCARD_SHORT,
   STR_MISCUE,

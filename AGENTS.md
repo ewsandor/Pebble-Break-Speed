@@ -8,10 +8,12 @@ ball speed by timing two impact sounds with the watch microphone. A PebbleKit JS
 component hosts the Clay settings page; the watch needs no phone to measure.
 
 **Status:** implemented and emulator-tested; detection parameters are provisional until
-hardware data exists. [DESIGN.md](DESIGN.md) is the authority: §2 holds the requirements,
-which supersede [docs/historical/REQUIREMENTS.md](docs/historical/REQUIREMENTS.md). Read
-the relevant section before product or architecture changes, and update it when you change
-what it describes. Do not invent detection parameters, correction factors or accuracy
+hardware data exists. [DESIGN.md](DESIGN.md) is the authority. It is an index: each section is
+one file in [docs/design/](docs/design/) with the section number in its name (`07_02-layout.md`
+is §7.2; `NN_00-…` is a section index). §2 holds the requirements, which supersede
+[docs/historical/REQUIREMENTS.md](docs/historical/REQUIREMENTS.md). Read the relevant section
+file, not the whole design, before product or architecture changes, and update it when you
+change what it describes. Do not invent detection parameters, correction factors or accuracy
 claims; parameters still to be measured are listed in DESIGN.md §16. Change requirements
 only with the owner's agreement.
 

@@ -5,7 +5,10 @@ description: Capture refinements, measurements and decisions in Break Speed's DE
 
 # Refining the design document
 
-DESIGN.md is the authority. §2 holds the requirements, which supersede
+DESIGN.md is the authority and an index: one file per section in `docs/design/`, named by section
+number (`07_02-layout.md` is §7.2; `NN_00-…` indexes a section). Edit the section file, and add a
+new subsection as `NN_MM-name.md` plus a line in its `NN_00` index and in the DESIGN.md contents.
+§2 holds the requirements, which supersede
 `docs/historical/REQUIREMENTS.md`; the rest describes how they are met and is kept as an
 as-built record.
 
@@ -43,9 +46,10 @@ Validate every block:
 ```sh
 work=$(mktemp -d) && cd "$work" && npm i @mermaid-js/mermaid-cli@11 >/dev/null
 echo '{"args":["--no-sandbox"]}' > p.json
-python3 - /path/to/DESIGN.md <<'PY'
+python3 - /path/to/repo <<'PY'
 import pathlib, re, sys
-text = pathlib.Path(sys.argv[1]).read_text()
+root = pathlib.Path(sys.argv[1])
+text = "".join(f.read_text() for f in [root / "DESIGN.md", *sorted((root / "docs/design").glob("*.md"))])
 for i, block in enumerate(re.findall(r"```mermaid\n(.*?)```", text, re.S)):
     pathlib.Path(f"d{i}.mmd").write_text(block)
 PY

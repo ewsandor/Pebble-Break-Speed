@@ -71,7 +71,7 @@ pebble emu-time-format $E --format 12h
   Ordinary Keep, Miscue, Discard and auto-keep return to Standby. Arm before the next fixture,
   or use a result-screen tap to keep and re-arm. Setup edits are saved immediately.
   Back discards a result; in Ready it stops listening, and in Standby/Error it exits.
-  Up on status screens is reserved. Setup arrows move with the cue ball.
+  Up on status screens opens Stats (Back closes it; it times out after 10 s). Setup arrows move with the cue ball.
 
 ## Test runners
 

@@ -21,5 +21,9 @@ GColor theme_ball(uint8_t ball, bool *solid);
 GColor theme_rack_ball(uint8_t ball);
 /* Goal color for a band other than BAND_NONE and BAND_AVERAGE. */
 GColor theme_band(GoalBand band);
+/* Bar color on the Stats trend plot (STA-4). Not the result screen's palette: maroon is nearly
+ * black on the cloth, so Poor is bright red here, and Excellent is white because green is invisible
+ * on the green cloth. BAND_NONE (no goals) is white. Black on black-and-white displays. */
+GColor theme_stats_bar(GoalBand band);
 /* Text color on a stripe or solid of this color. */
 GColor theme_on(GColor color);

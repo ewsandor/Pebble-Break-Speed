@@ -1,6 +1,6 @@
 # Requirements Pebble Break Speed
 
-> **Historical.** Superseded by the requirements in [DESIGN.md §2](../../DESIGN.md#2-requirements). Kept for reference only.
+> **Historical.** Superseded by the requirements in [DESIGN.md §2](../design/02_00-requirements.md). Kept for reference only.
 
 This document describes requirements for the Pebble Break Speed watch app. This document shall be used to create DESIGN.md and the resulting DESIGN.md shall supersede this document.
 

@@ -26,7 +26,7 @@ microphone interface the app needs. Firmware 4.44.3 or later is required.
 |---|---|---|
 | ![Ready](docs/design/mockups/emery-status.png) | ![Break](docs/design/mockups/emery-break.png) | ![Table](docs/design/mockups/emery-table.png) |
 
-More screens for every platform are in [DESIGN.md §7.9](DESIGN.md#79-mockups).
+More screens for every platform are in [DESIGN.md §7.9](docs/design/07_09-mockups.md).
 
 ## Setup
 
@@ -40,10 +40,14 @@ More screens for every platform are in [DESIGN.md §7.9](DESIGN.md#79-mockups).
 
 | Button | Ready / Standby screen | Break result | Table setup |
 |---|---|---|---|
-| Up | Reserved | Reserved | Next size (hold: previous) |
+| Up | Stats: open session statistics (stops listening) | Reserved | Next size (hold: previous) |
 | Select | Begin / Cancel listening | Keep; Retry with "--" (listen again) | Move left–right (hold: reverse direction) |
 | Down | Table: open setup | Miscue | Move toward/away from head rail (hold: reverse direction) |
 | Back | Stop listening; otherwise exit | Discard and return | Return |
+
+The Stats page shows the session average, high and low, and (from 5 kept breaks) a trend plot
+with one bar per kept break and a red X per miscue. It closes with Back or after 10 s without a
+button press; stopping a listen to view it re-arms through calibration afterwards.
 
 Start listening by flicking your wrist or pressing Select. Place the cue ball on the position
 shown, then break. The result appears with a long vibration (a double one for "--"); press Select to keep it or Down
@@ -90,7 +94,7 @@ pebble build -- --mode=debug     # debug, separate app ID: build/break-speed-deb
 pebble install --emulator emery
 ```
 
-Tests ([DESIGN.md §14.1](DESIGN.md#141-tests-inf-3)) need gcc, Python 3 and Node.js; the
+Tests ([DESIGN.md §14.1](docs/design/14-verification-infrastructure-and-release.md)) need gcc, Python 3 and Node.js; the
 emulator suites also need the Pebble SDK, the Clay page check needs Chromium or Chrome, and the
 layout review needs Pillow.
 
@@ -116,7 +120,7 @@ A manual run of the Build workflow (`workflow_dispatch`) is a test tool. Its inp
 captures store screenshots or publishes. If sanity is off or the platforms are narrowed, the
 summary job reports as `sanity (partial)`, so it cannot satisfy the required `sanity` check.
 Each manual run has its own concurrency group, so several can run side by side. See
-[DESIGN.md §14.3](DESIGN.md#143-github-workflows-inf-1-inf-2).
+[DESIGN.md §14.3](docs/design/14-verification-infrastructure-and-release.md).
 
 ```sh
 gh api -X POST repos/ewsandor/Pebble-Break-Speed/actions/workflows/build.yml/dispatches \
