@@ -701,15 +701,18 @@ On the synthetic fixtures (§14.1) every expected break is found, with onset err
 0.3 ms. This checks the software only; it is not accuracy evidence.
 
 **First recordings (E-1).** Five breaks and one miscue, recorded with a Samsung S22+ in a quiet
-basement (48 kHz, converted to 16 kHz mono), phone on the rail beside the bridge hand; the table
-size and cue ball position were not recorded. Both onsets are clipped, 193–220 ms apart. The
+basement (48 kHz, converted to 16 kHz mono), phone on the rail beside the bridge hand, 9-ft table,
+cue ball a couple of inches left of and toward the head rail from the standard start (labeled
+hpos 7, vpos 1). They are committed, trimmed, in `test/audio/recordings` (CREDITS.md). Both onsets are clipped, 193–220 ms apart. The
 noise floor is about 60 filtered units and footsteps and shuffling stay under 600, below the
 1000 minimum. Before the rise rule the detector paired the cue strike with a ring-down bump
 135–150 ms later in all five breaks and with 90 ms in the miscue. With it, every break gives the
 labeled pair and the miscue gives none, for `rise_ratio` 4 to 32 and `low_shift` 8 to 11, so the
 chosen 6 and 10 sit inside the plateau. The phone level (both strikes at full scale) says
 nothing about the watch microphone: the rise ratio is relative, the 1000 minimum is not (E-3).
-The speeds the phone app showed (13–15 mph) were not an independent reference.
+With that setup the detector reads 14, 15, 14, 13 and 14 mph, the same as the phone app; those
+numbers are pinned in the labels but are not an independent reference. Onsets are within 0.4 ms
+of hand labels.
 
 ### 6.3 Rejection and integrity (MEA-7, MEA-8)
 
@@ -1214,7 +1217,7 @@ Clay is an npm dependency in `package.json`. No submodules are needed.
 | Level | Tooling | Scope | Status |
 |---|---|---|---|
 | Host unit (C) | `make -C test/host`; gcc, no SDK | Detector on synthetic signals (impulse pairs, noise, clipping, discontinuities, re-triggers, calibration); geometry against §6.4; units, rounding, 99 cap; goal bands; ball sequence | Implemented |
-| Audio regression | `make -C test/host corpus` | Detection rate, onset error and reading on labeled WAVs: 15 synthetic fixtures now; recordings with E-1 (`LABELS=`) | Implemented |
+| Audio regression | `make -C test/host corpus` | Detection rate, onset error and reading on labeled WAVs: 15 synthetic fixtures and the 6 recordings in `test/audio/recordings` (`LABELS=` for others) | Implemented |
 | Phone side | `node test/pkjs/settings.test.js`; `python3 test/pkjs/clay_selftest.py` | SETTINGS conversion and validation; goal unit conversion and order on the Clay page | Implemented |
 | Emulator sanity | `python3 test/emulator/run.py`; `--release-smoke` | Launch; reserved Up; Select arms and cancels; Calibrating to Ready; synthetic breaks show the expected speed; Keep, Miscue, Back Discard and auto-keep return to Standby; result flick keeps and re-arms; 5–40 mph limits; Table opens unchanged, holds reverse axes or select previous size, arrows swap sides, cue ball touches the head rail, edits survive relaunch; wrist flick; permission denied and revoked; Back stops listening or exits Standby/Error; screenshot colors on all platforms; release build launch and arm | Implemented |
 | Emulator comprehensive | `run.py --tier comprehensive` | Plus goals and solid balls, km/h, every table size at the default and two corner positions, focus loss, flick off | Implemented |

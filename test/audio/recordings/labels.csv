@@ -1,0 +1,7 @@
+file,size,hpos,vpos,expected,first_onset,second_onset,mph,drop_frame
+break-9ft-1.wav,3,7,1,break,64014,67439,14,
+break-9ft-2.wav,3,7,1,break,64314,67396,15,
+break-9ft-3.wav,3,7,1,break,64157,67520,14,
+break-9ft-4.wav,3,7,1,break,64218,67731,13,
+break-9ft-5.wav,3,7,1,break,64227,67569,14,
+miscue-9ft.wav,3,7,1,none,64105,,,
